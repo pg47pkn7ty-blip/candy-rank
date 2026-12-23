@@ -3,9 +3,9 @@
 
 import { test, equal, throws, report } from './harness.js';
 import {
-  applyStatus, buildBackup, nameError, parseBackup, parseTopicLines, SCHEMA_VERSION, searchTopics, sessionErrors, mcqErrors, mockErrors, syncVideoStage, videoNumbersError, videosDone, withStage,
+  applyStatus, buildBackup, nameError, parseBackup, parseTopicLines, SCHEMA_VERSION, searchTopics, sessionErrors, mcqErrors, mockErrors, syncVideoStage, videoNumbersError, videosDone, withStage, withStartVideos,
 } from '../js/store.js';
-import { AFFIRMATIONS, CHEERS, STUDY_LINES, SUBJECTS, VIDEO_LINES, dailyMessage } from '../js/content.js';
+import { AFFIRMATIONS, CHEERS, START_VIDEOS, STUDY_LINES, SUBJECTS, VIDEO_LINES, dailyMessage } from '../js/content.js';
 
 const DAY = '2026-12-22';
 const NOW = new Date(2026, 11, 22, 11, 0);
@@ -137,6 +137,14 @@ test('MCQ and mock entries are checked', () => {
 });
 
 /* Videos */
+test('starting numbers match the Marrow screen: 74 of 271', () => {
+  equal(Object.keys(START_VIDEOS).sort(), [...SUBJECTS].sort());
+  equal(Object.values(START_VIDEOS).reduce(([a, b], [d, t]) => [a + d, b + t], [0, 0]), [74, 271]);
+  const s = { id: 'x', name: 'Biochemistry', firstRead: null, revisions: [] };
+  equal([withStartVideos(s, []).videosBefore, withStartVideos(s, []).firstRead], [11, '2026-12-23']);
+  equal(withStartVideos({ ...s, videosTotal: 9 }, []).videosTotal, 9, 'own numbers stay');
+  equal(withStartVideos(s, [{ subjectId: 'x', count: 1 }]).videosTotal, undefined, 'own counts stay');
+});
 test('videos watched adds the starting number and daily counts', () => {
   equal(videosDone({ id: 's', videosBefore: 4 }, [{ subjectId: 's', count: 2 }, { subjectId: 'x', count: 9 }, { subjectId: 's', count: 1 }]), 7);
   equal(videosDone({ id: 's' }, []), 0);

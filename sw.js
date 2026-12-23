@@ -1,7 +1,7 @@
 // sw.js: stores every app file on the device so the app opens with no network.
 // After you change any app file, raise VERSION. Phones then fetch the new files.
 
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const PREFIX = 'candy-rank-';
 const CACHE = PREFIX + VERSION;
 
@@ -13,6 +13,8 @@ const FILES = [
   'js/stats.js',
   'js/content.js',
   'js/sweets.js',
+  'js/jewels.js',
+  'js/game.js',
   'fonts/baloo-2.woff2',
   'manifest.webmanifest',
   'icons/icon.svg',

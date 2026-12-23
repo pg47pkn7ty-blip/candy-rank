@@ -8,13 +8,15 @@ Candy Rank is an independent study tool. It is not connected to AIIMS or to any 
 
 - **Today:** exam countdown, level and points, one affirmation and one study line a day, video progress, timer with chai and coffee breaks, the cup shelf and the study jar.
 - **Subjects:** the 19 MBBS subjects as sleeping sweets, in no fixed order. The first video wakes a sweet, halfway earns a bow, all videos earn a crown. Each revision (1, 2, 3) fills a heart.
+- **Jewels:** each finished subject wins a piece of jewellery, and every 5 videos string a pearl.
+- **Sweet Swap:** an original match-three game. One free round, then one per video or 25 study minutes, up to 3 a day.
 - **Stats:** hours, videos, charts, streaks, averages.
 - **Practice:** for later. MCQ log with accuracy and net score, and mock test scores.
 - **Data:** export, import and a 30-day backup reminder.
 
 ## Rules used
 
-- **Videos:** the student enters done and pending for each subject. No counts are preset, because Marrow does not publish them per subject. This app is not connected to Marrow.
+- **Videos:** starting numbers (74 of 271, seen in Marrow on 23 Dec 2026) are in `START_VIDEOS` in `js/content.js`. They fill only subjects without numbers. Everything is editable in the app. This app is not connected to Marrow.
 - **Points:** video 10, 25 study minutes 5, crown 100, revision 50, five MCQs 1. Level 2 needs 100 points, level 3 needs 300, level 4 needs 600, and so on.
 - **Exam date:** preset to 22 May 2027, a tentative date. Editable on Today.
 - **Net score:** 1 mark for correct, minus one third for wrong (AIIMS prospectus Part A, July 2026 session). Check the prospectus of your own session.

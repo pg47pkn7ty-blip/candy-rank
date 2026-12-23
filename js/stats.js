@@ -361,6 +361,21 @@ export function levelFor(score) {
   return { level, from, next, percent: Math.floor(((score - from) / (next - from)) * 100), left: next - score };
 }
 
+/* The candy game is a treat for studying: one free round, then one for each video or cup. */
+export const ROUNDS_A_DAY = 3;
+export function gameRounds({ videos, minutes, game, today }) {
+  const playedToday = game?.day === today ? game.playedToday : 0;
+  const earned = Math.max(0, 1 + videos + cupsFor(minutes) - (game?.played || 0));
+  return { earned, ready: Math.min(earned, Math.max(0, ROUNDS_A_DAY - playedToday)), playedToday };
+}
+
+/** One pearl for every five videos. */
+export const pearls = (done, total) => ({ filled: Math.floor(done / 5), total: Math.min(60, Math.ceil(total / 5)) });
+
+/** The unfinished subject with the fewest videos left. rows: [{ subject, done }] */
+export const nearestFinish = (rows) => rows.map((r) => ({ ...r, left: (r.subject.videosTotal || 0) - r.done }))
+  .filter((r) => r.subject.videosTotal && r.left > 0).sort((a, b) => a.left - b.left)[0] || null;
+
 export const mockPercent = (mock) => Math.round((mock.score / mock.maxScore) * 1000) / 10;
 
 /* ---------- Backup reminder ---------- */

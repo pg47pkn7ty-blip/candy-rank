@@ -477,3 +477,34 @@ dialog h2 { font-size: 1.5rem; }
   flex: none; display: grid; place-items: center; width: 62px; height: 62px; border-radius: 50%; background: #ff7db8; color: #4a0a2c; font-size: 1.75rem; font-weight: 800;
   box-shadow: inset 0 -6px 0 #e0559a, 0 0 0 4px var(--surface), 0 0 0 6px var(--line);
 }
+
+/* ---------- Jewels and the candy game ---------- */
+
+.tabs a { font-size: 0.6875rem; min-width: 0; }
+.treats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; }
+.treat { display: flex; flex-direction: column; align-items: center; padding: 12px 10px 14px; border-radius: 26px; color: #fff; text-align: center; text-decoration: none; line-height: 1.2; }
+.treat svg { width: 84px; height: 84px; }
+.treat b { font-weight: 800; }
+.treat.jewel, .velvet { background: #7a1140; }
+.treat.candy { background: #0f5f8c; }
+.velvet { padding: 16px; border-radius: 28px; color: #fff; text-align: center; --line: #b8527f; --surface: #8f2352; }
+.velvet > svg { display: block; width: 100%; height: auto; }
+.velvet p { margin-top: 6px; }
+.box .sweet { width: 96px; height: 96px; }
+.locked .sweet { filter: grayscale(1); opacity: 0.32; }
+
+.lobby { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.lobby .btn { min-width: 220px; background: #fff; color: #7a1140; }
+.tokens { display: grid; grid-template-columns: repeat(6, 1fr); width: 100%; max-width: 340px; gap: 4px; }
+.tokens svg { display: block; width: 100%; height: auto; }
+.game-link { margin-top: 12px; }
+.score { display: flex; justify-content: space-between; margin-bottom: 8px; }
+.score b { font-size: 1.5rem; font-weight: 800; }
+.board { display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; max-width: 420px; margin: 0 auto 10px; padding: 6px; border-radius: 24px; background: #7a1140; touch-action: none; user-select: none; -webkit-user-select: none; }
+.cell { display: grid; place-items: center; aspect-ratio: 1; min-width: 0; padding: 3px; border: 0; border-radius: 14px; background: #98305f; touch-action: none; }
+.cell svg { width: 100%; height: 100%; pointer-events: none; }
+.cell[aria-pressed="true"] { background: #ffd84d; }
+.cell.pop svg { transform: scale(0); opacity: 0; transition: transform 0.24s ease-in, opacity 0.24s; }
+@media (prefers-reduced-motion: no-preference) { .cell.pop svg { animation: pop 0.25s ease-in both; } .cell.no svg { animation: wiggle 0.35s; } }
+@keyframes pop { 40% { transform: scale(1.25); opacity: 1; } to { transform: scale(0); opacity: 0; } }
+@media (max-width: 340px) { .board { padding: 2px; gap: 1px; margin-inline: -8px; } }

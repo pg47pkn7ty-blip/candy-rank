@@ -2,7 +2,7 @@
 // Nothing in this file sends data over the network.
 
 import { isDateKey, isTimeKey, toDateKey, addDays } from './stats.js';
-import { SUBJECTS } from './content.js';
+import { START_DATE, START_MODULES, START_VIDEOS, SUBJECTS } from './content.js';
 
 // Both names must differ from any other app on the same web address.
 export const APP_ID = 'candy-rank';
@@ -20,7 +20,15 @@ export const STATUSES = ['not_started', 'in_progress', 'completed'];
    3. Add BACKUP_MIGRATIONS[newVersion]: upgrades an older backup file.
    Every step from the old version to the new one runs in order.          */
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
+
+/** Pure. Adds the starting numbers unless the subject already has any video number. */
+export function withStartVideos(subject, videos) {
+  const start = START_VIDEOS[subject.name];
+  if (!start || subject.videosTotal || subject.videosBefore || videos.some((v) => v.subjectId === subject.id)) return subject;
+  const [done, total] = start;
+  return { ...subject, videosBefore: done, videosTotal: total, firstRead: subject.firstRead || (done >= total ? START_DATE : null) };
+}
 
 const DB_MIGRATIONS = {
   1(db, tx) {
@@ -37,6 +45,19 @@ const DB_MIGRATIONS = {
     }));
     tx.objectStore('meta').put({ id: 'firstUseAt', value: new Date().toISOString() });
   },
+  // Version 3: starting video numbers for untouched subjects, and MCQ Discussion modules.
+  3(db, tx) {
+    const videos = tx.objectStore('videos').getAll();
+    videos.onsuccess = () => {
+      const subjects = tx.objectStore('subjects');
+      const all = subjects.getAll();
+      all.onsuccess = () => all.result.forEach((s) => {
+        const next = withStartVideos(s, videos.result);
+        if (next !== s) subjects.put(next);
+      });
+    };
+    tx.objectStore('meta').put({ id: 'modules', value: START_MODULES });
+  },
   // Version 2: video tracking, and a preset exam date where none was set.
   2(db, tx) {
     db.createObjectStore('videos', { keyPath: 'id' });
@@ -51,6 +72,7 @@ const DB_MIGRATIONS = {
 
 const BACKUP_MIGRATIONS = {
   2: (data) => ({ ...data, videos: [] }),
+  3: (data) => data, // new values sit outside the lists and are optional
 };
 
 const DATA_STORES = ['subjects', 'books', 'topics', 'sessions', 'videos', 'mcqs', 'mocks'];
@@ -712,12 +734,20 @@ export function saveExamDate(date) {
 
 /* ================= Backup and restore ================= */
 
+/** Keep an object of whole numbers from a file, or null when anything is wrong. */
+function counts(value, keys, extra = {}) {
+  if (!value || keys.some((k) => !Number.isInteger(value[k]) || value[k] < 0)) return null;
+  return { ...Object.fromEntries(keys.map((k) => [k, value[k]])), ...extra };
+}
+
 export function buildBackup(source = state, now = new Date()) {
   return {
     app: APP_ID,
     schemaVersion: SCHEMA_VERSION,
     exportedAt: now.toISOString(),
     examDate: source.meta?.examDate || null,
+    modules: source.meta?.modules || null,
+    game: source.meta?.game || null,
     data: Object.fromEntries(DATA_STORES.map((name) => [name, source[name]])),
   };
 }
@@ -861,19 +891,23 @@ export function parseBackup(text, now = new Date()) {
   return {
     data: { subjects, books, topics, sessions, videos, mcqs, mocks },
     examDate: isDateKey(file.examDate) ? file.examDate : null,
+    modules: counts(file.modules, ['done', 'total']),
+    game: counts(file.game, ['played', 'best', 'playedToday'], isDateKey(file.game?.day) ? { day: file.game.day } : { day: '' }),
     exportedAt: Number.isNaN(exported) || exported > now.getTime()
       ? null : new Date(exported).toISOString(),
   };
 }
 
 /** Replace everything on the device with a parsed backup, in one transaction. */
-export function restoreBackup({ data, exportedAt, examDate }) {
+export function restoreBackup({ data, exportedAt, examDate, modules, game }) {
   const ops = [];
   for (const name of DATA_STORES) {
     for (const id of maps[name].keys()) ops.push(del(name, id));
     for (const record of data[name]) ops.push(put(name, record));
   }
   ops.push(examDate ? put('meta', { id: 'examDate', value: examDate }) : del('meta', 'examDate'));
+  if (modules) ops.push(put('meta', { id: 'modules', value: modules }));
+  if (game) ops.push(put('meta', { id: 'game', value: game }));
   if (exportedAt) ops.push(put('meta', { id: 'lastExportAt', value: exportedAt }));
   return commit(ops);
 }

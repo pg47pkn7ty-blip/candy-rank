@@ -4,7 +4,7 @@ import { test, equal, report } from './harness.js';
 import {
   addDays, averagePerStudyDay, completionBreakdown, dailySeries, daysBetween, exportStatus,
   formatMinutes, hoursBreakdown, isDateKey, minutesByDay, resolveRange, splitSession, streaks,
-  cupsFor, daysLeft, levelFor, points, jarCount, videoPlan, videosIn, mcqBySubject, mcqSummary, mockPercent, subjectStage, timerElapsed, timerSessions,
+  cupsFor, daysLeft, gameRounds, nearestFinish, pearls, levelFor, points, jarCount, videoPlan, videosIn, mcqBySubject, mcqSummary, mockPercent, subjectStage, timerElapsed, timerSessions,
   subtopicProgress, toDateKey, topicProgress, totalMinutes, weekStart, weeklySeries,
 } from '../js/stats.js';
 
@@ -234,6 +234,19 @@ test('points and levels follow the entered numbers', () => {
   equal(points({ videos: 12, minutes: 60, crowns: 1, revisions: 2, mcqs: 52 }), 120 + 10 + 100 + 100 + 10);
   equal([0, 99, 100, 299, 300, 600].map((n) => levelFor(n).level), [1, 1, 2, 2, 3, 4]);
   equal(levelFor(150), { level: 2, from: 100, next: 300, percent: 25, left: 150 });
+});
+test('game rounds are earned by study and limited per day', () => {
+  const r = (o) => gameRounds({ videos: 0, minutes: 0, game: null, today: TODAY, ...o });
+  equal(r({}), { earned: 1, ready: 1, playedToday: 0 });
+  equal(r({ videos: 4, minutes: 50 }).ready, 3, 'daily limit');
+  equal(r({ videos: 4, game: { played: 2, playedToday: 2, day: TODAY } }), { earned: 3, ready: 1, playedToday: 2 });
+  equal(r({ videos: 4, game: { played: 3, playedToday: 3, day: '2026-12-01' } }).ready, 2, 'a new day');
+  equal(r({ game: { played: 9, playedToday: 0, day: '' } }).ready, 0);
+});
+test('pearls and the nearest jewel', () => {
+  equal([pearls(74, 271), pearls(0, 0)], [{ filled: 14, total: 55 }, { filled: 0, total: 0 }]);
+  const rows = [{ subject: { id: 'a', videosTotal: 9 }, done: 7 }, { subject: { id: 'b', videosTotal: 5 }, done: 5 }, { subject: { id: 'c', videosTotal: null }, done: 1 }];
+  equal([nearestFinish(rows).subject.id, nearestFinish(rows).left, nearestFinish([])], ['a', 2, null]);
 });
 test('a cup for every 25 minutes', () => { equal([0, 24, 25, 49.9, 125].map(cupsFor), [0, 0, 1, 1, 5]); });
 test('stages and mock percentages', () => {

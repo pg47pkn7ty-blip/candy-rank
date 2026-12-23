@@ -10,6 +10,19 @@ export const SUBJECTS = [
   'Dermatology', 'Psychiatry', 'Radiology', 'Anaesthesia',
 ];
 
+/**
+ * World of Revision progress as shown in Marrow on 23 Dec 2026: [done, total].
+ * Used once, to fill subjects that have no numbers yet.
+ */
+export const START_VIDEOS = {
+  Anatomy: [5, 12], Biochemistry: [11, 11], Physiology: [16, 16], Pharmacology: [3, 13], Microbiology: [0, 14], Pathology: [4, 15],
+  'Community Medicine': [1, 18], 'Forensic Medicine': [0, 10], Ophthalmology: [0, 12], ENT: [0, 15], Anaesthesia: [7, 9], Dermatology: [3, 7],
+  Psychiatry: [1, 6], Radiology: [4, 9], Medicine: [7, 43], Surgery: [3, 15], Orthopaedics: [1, 12], Pediatrics: [0, 16],
+  'Obstetrics and Gynaecology': [8, 18],
+};
+export const START_DATE = '2026-12-23';
+export const START_MODULES = { done: 0, total: 144 };
+
 /** A kind line about you. One per day. */
 export const AFFIRMATIONS = [
   'I am allowed to learn slowly and still arrive.',
@@ -145,7 +158,7 @@ export const VIDEO_LINES = [
   'End with an easy video. Leave the desk happy.',
   'Morning brain gets the hard subject. Evening brain gets the friendly one.',
   'One subject almost done? Give it today and wake that crown.',
-  'Your future self will revise from today’s notes. Be kind to her or him.',
+  'Your future self will revise from today’s notes. Be kind to her.',
 ];
 
 /** One name per level. The last name stays for all higher levels. */
@@ -158,6 +171,8 @@ export const CHEERS = [
   'You are doing so well!', 'Tiny steps, big rank energy.', 'Drink some water, superstar.', 'Look at you, studying and everything!',
   'I saw that focus. Impressive!', 'Go on, make me proud. I already am.', 'Breathe in. Shoulders down. Play.',
   'You and me, one video at a time.', 'Doctor sahab, the next video is ready!', 'Your notes look delicious today.', 'Chai later. Glory first. Or both!',
+  'Shine on, gorgeous. That includes your brain.', 'Diamonds are made under pressure. Breaks help too.', 'You are the gem of this whole exam.',
+  'Jhumkas on, notes open, let us go!', 'Prettiest doctor-to-be in the library.', 'Another video, another sparkle.', 'Pearls of wisdom, one video at a time.',
 ];
 
 export const TEA_LINES = ['Chai break! Sip slowly.', 'Adrak chai fixes many things.', 'Cutting chai, full energy.'];
