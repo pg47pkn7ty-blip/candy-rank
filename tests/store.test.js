@@ -3,9 +3,9 @@
 
 import { test, equal, throws, report } from './harness.js';
 import {
-  applyStatus, buildBackup, nameError, parseBackup, parseTopicLines, SCHEMA_VERSION, searchTopics, sessionErrors, mcqErrors, mockErrors, withStage,
+  applyStatus, buildBackup, nameError, parseBackup, parseTopicLines, SCHEMA_VERSION, searchTopics, sessionErrors, mcqErrors, mockErrors, syncVideoStage, videoNumbersError, videosDone, withStage,
 } from '../js/store.js';
-import { AFFIRMATIONS, STUDY_LINES, SUBJECTS, dailyMessage } from '../js/content.js';
+import { AFFIRMATIONS, CHEERS, STUDY_LINES, SUBJECTS, VIDEO_LINES, dailyMessage } from '../js/content.js';
 
 const DAY = '2026-12-22';
 const NOW = new Date(2026, 11, 22, 11, 0);
@@ -58,13 +58,14 @@ test('starting a subtopic starts the topic', () => {
 
 /* Backup */
 const sample = () => ({
-  subjects: [{ id: 's', name: 'General Surgery', firstRead: DAY, revisions: [DAY], createdAt: 1 }],
+  subjects: [{ id: 's', name: 'General Surgery', firstRead: DAY, revisions: [DAY], videosTotal: 20, videosBefore: 4, createdAt: 1 }],
   books: [{ id: 'b', subjectId: 's', name: 'S Das', chapters: [{ id: 'c', name: 'Breast' }], createdAt: 2 }],
   topics: [
     { ...T('t', 'completed', null, DAY), bookId: 'b', chapterId: 'c' },
     { ...T('t1', 'completed', 't', DAY), bookId: 'b', chapterId: 'c' },
   ],
   sessions: [{ id: 'x', date: DAY, startTime: '09:00', minutes: 45, subjectId: 's', bookId: 'b', topicId: 't', notes: 'n', createdAt: 3 }],
+  videos: [{ id: `s|${DAY}`, date: DAY, subjectId: 's', count: 2 }],
   mcqs: [{ id: 'q', date: DAY, subjectId: 's', attempted: 50, correct: 30, createdAt: 4 }],
   mocks: [{ id: 'm', date: DAY, name: 'Mock 1', score: 99.5, maxScore: 200, createdAt: 5 }],
   meta: { examDate: '2027-05-22' },
@@ -82,6 +83,10 @@ test('export then import returns the same data', () => {
   equal(sorted(result.data), sorted(data));
   equal(result.examDate, meta.examDate);
   equal(result.exportedAt, NOW.toISOString());
+});
+test('a version 1 backup still imports', () => {
+  const result = parseBackup(fileWith((f) => { f.schemaVersion = 1; delete f.data.videos; delete f.data.subjects[0].videosTotal; delete f.data.subjects[0].videosBefore; }), NOW);
+  equal([result.data.videos, result.data.subjects[0].videosTotal, result.data.subjects[0].videosBefore, result.data.sessions.length], [[], null, 0, 1]);
 });
 test('unusable files are refused with a clear reason', () => {
   throws(() => parseBackup('{oops'), /not valid JSON/);
@@ -131,9 +136,26 @@ test('MCQ and mock entries are checked', () => {
   equal([k(120.67, 200), k(-10, 200), k(201, 200), k(-70, 200), k(NaN, 200), k(1, 0), k(1, 2, ' ')], [[], [], ['score'], ['score'], ['score'], ['maxScore'], ['name']]);
 });
 
+/* Videos */
+test('videos watched adds the starting number and daily counts', () => {
+  equal(videosDone({ id: 's', videosBefore: 4 }, [{ subjectId: 's', count: 2 }, { subjectId: 'x', count: 9 }, { subjectId: 's', count: 1 }]), 7);
+  equal(videosDone({ id: 's' }, []), 0);
+});
+test('the last video marks videos done; going back removes it only before revisions', () => {
+  const s = { id: 's', firstRead: null, revisions: [], videosTotal: 10 };
+  equal(syncVideoStage(s, 9, DAY).firstRead, null);
+  equal(syncVideoStage(s, 10, DAY).firstRead, DAY);
+  equal(syncVideoStage({ ...s, firstRead: DAY }, 9, DAY).firstRead, null);
+  equal(syncVideoStage({ ...s, firstRead: DAY, revisions: [DAY] }, 9, DAY).firstRead, DAY);
+  equal(syncVideoStage({ ...s, videosTotal: null, firstRead: DAY }, 3, DAY).firstRead, DAY);
+});
+test('video numbers are checked', () => {
+  equal([[null, 0], [20, 20], [20, 21], [0, 0], [NaN, 0], [5, NaN]].map(([a, b]) => Boolean(videoNumbersError(a, b))), [false, false, true, true, true, true]);
+});
+
 /* Messages */
 test('daily messages: valid, no repeats, same all day, exam week differs', () => {
-  for (const list of [AFFIRMATIONS, STUDY_LINES, SUBJECTS]) equal(new Set(list).size, list.length);
+  for (const list of [AFFIRMATIONS, STUDY_LINES, VIDEO_LINES, CHEERS, SUBJECTS]) equal(new Set(list).size, list.length);
   equal(SUBJECTS.length, 19);
   equal(dailyMessage(20000), dailyMessage(20000));
   equal(dailyMessage(20000).affirmation === dailyMessage(20001).affirmation, false);
@@ -141,6 +163,8 @@ test('daily messages: valid, no repeats, same all day, exam week differs', () =>
   equal(dailyMessage(20000, 90), dailyMessage(20000));
   const pairs = new Set(Array.from({ length: 365 }, (_, i) => JSON.stringify(dailyMessage(20000 + i))));
   equal(pairs.size, 365, 'pairs in a year');
+  equal(VIDEO_LINES.includes(dailyMessage(20000, 90, true).study), true);
+  equal(/Today is the day/.test(dailyMessage(20000, 0, true).study), true);
 });
 
 report('store.js');

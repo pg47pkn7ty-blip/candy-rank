@@ -326,6 +326,41 @@ export function mcqBySubject(entries, subjects) {
   return rows.filter((r) => r.attempted).sort((a, b) => a.correct / a.attempted - b.correct / b.attempted);
 }
 
+/**
+ * rows: [{ total, done }]. Only subjects with a total count towards what is left.
+ * perDay: whole videos a day to finish by the exam, or null when it cannot be known.
+ */
+export function videoPlan(rows, days) {
+  const known = rows.filter((r) => r.total);
+  const total = known.reduce((sum, r) => sum + r.total, 0);
+  const left = known.reduce((sum, r) => sum + Math.max(0, r.total - r.done), 0);
+  return { known: known.length, total, left, done: total - left, watched: rows.reduce((sum, r) => sum + r.done, 0),
+    percent: total ? Math.floor(((total - left) / total) * 100) : 0, perDay: left && days > 0 ? Math.ceil(left / days) : null };
+}
+
+export const videosIn = (videos, range) => videos.reduce((sum, v) => sum + (inRange(v.date, range) ? v.count : 0), 0);
+
+/** One cup for every 25 minutes studied. */
+export const CUP_MINUTES = 25;
+export const cupsFor = (minutes) => Math.floor(minutes / CUP_MINUTES);
+
+/* Points come only from what the student entered or studied, so taking a video back takes its points back. */
+export const POINTS = { video: 10, cup: 5, crown: 100, revision: 50, mcqs: 1 / 5 };
+
+export function points({ videos, minutes, crowns, revisions, mcqs }) {
+  return videos * POINTS.video + cupsFor(minutes) * POINTS.cup + crowns * POINTS.crown
+    + revisions * POINTS.revision + Math.floor(mcqs * POINTS.mcqs);
+}
+
+/** Level 1 starts at 0. Each level needs 100 points more than the one before: 100, 300, 600, 1000... */
+export function levelFor(score) {
+  let level = 1;
+  while (score >= 50 * level * (level + 1)) level += 1;
+  const from = 50 * (level - 1) * level;
+  const next = 50 * level * (level + 1);
+  return { level, from, next, percent: Math.floor(((score - from) / (next - from)) * 100), left: next - score };
+}
+
 export const mockPercent = (mock) => Math.round((mock.score / mock.maxScore) * 1000) / 10;
 
 /* ---------- Backup reminder ---------- */

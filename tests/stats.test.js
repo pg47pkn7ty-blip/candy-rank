@@ -4,7 +4,7 @@ import { test, equal, report } from './harness.js';
 import {
   addDays, averagePerStudyDay, completionBreakdown, dailySeries, daysBetween, exportStatus,
   formatMinutes, hoursBreakdown, isDateKey, minutesByDay, resolveRange, splitSession, streaks,
-  daysLeft, jarCount, mcqBySubject, mcqSummary, mockPercent, subjectStage, timerElapsed, timerSessions,
+  cupsFor, daysLeft, levelFor, points, jarCount, videoPlan, videosIn, mcqBySubject, mcqSummary, mockPercent, subjectStage, timerElapsed, timerSessions,
   subtopicProgress, toDateKey, topicProgress, totalMinutes, weekStart, weeklySeries,
 } from '../js/stats.js';
 
@@ -221,6 +221,21 @@ test('MCQs by subject: weakest first, deleted subject counted as mixed', () => {
     { date: TODAY, subjectId: 'gone', attempted: 10, correct: 6 }], subjects);
   equal(rows.map((r) => [r.subject?.id ?? null, r.accuracy]), [['gs', 40], [null, 60], ['ps', 90]]);
 });
+test('video plan: pace, unknown totals, nothing left', () => {
+  const plan = videoPlan([{ total: 20, done: 5 }, { total: 11, done: 0 }, { total: null, done: 3 }], 10);
+  equal([plan.known, plan.total, plan.left, plan.done, plan.watched, plan.percent, plan.perDay], [2, 31, 26, 5, 8, 16, 3]);
+  equal(videoPlan([], 10), { known: 0, total: 0, left: 0, done: 0, watched: 0, percent: 0, perDay: null });
+  equal([videoPlan([{ total: 5, done: 5 }], 10).perDay, videoPlan([{ total: 5, done: 1 }], 0).perDay, videoPlan([{ total: 5, done: 1 }], null).perDay], [null, null, null]);
+  equal(videosIn([{ date: TODAY, count: 3 }, { date: '2026-12-01', count: 9 }], resolveRange('7', TODAY)), 3);
+});
+test('points and levels follow the entered numbers', () => {
+  const none = { videos: 0, minutes: 0, crowns: 0, revisions: 0, mcqs: 0 };
+  equal(points(none), 0);
+  equal(points({ videos: 12, minutes: 60, crowns: 1, revisions: 2, mcqs: 52 }), 120 + 10 + 100 + 100 + 10);
+  equal([0, 99, 100, 299, 300, 600].map((n) => levelFor(n).level), [1, 1, 2, 2, 3, 4]);
+  equal(levelFor(150), { level: 2, from: 100, next: 300, percent: 25, left: 150 });
+});
+test('a cup for every 25 minutes', () => { equal([0, 24, 25, 49.9, 125].map(cupsFor), [0, 0, 1, 1, 5]); });
 test('stages and mock percentages', () => {
   equal([{ firstRead: null, revisions: [] }, { firstRead: TODAY, revisions: [] }, { firstRead: TODAY, revisions: [TODAY, TODAY] }].map(subjectStage), [0, 1, 3]);
   equal([mockPercent({ score: 101.33, maxScore: 200 }), mockPercent({ score: -5, maxScore: 200 })], [50.7, -2.5]);

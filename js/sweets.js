@@ -65,8 +65,12 @@ const BODIES = [
   },
 ];
 
-/** awake: open eyes and a smile. Otherwise asleep. */
-export function sweet(index, awake) {
+const BOW = [path('M50 9 34 1q-4 8 0 17Zm0 0 16-8q4 8 0 17Z', '#ff4f8b'), circle(50, 9, 4.5, '#c81e5e')];
+const CROWN = [path('M32 18 29-1l11 8L50-6l10 13 11-8-3 19Z', '#ffd02e', { stroke: '#d99a00', 'stroke-width': 2, 'stroke-linejoin': 'round' }),
+  circle(50, 11, 2.6, '#ff4f8b'), circle(40, 12, 2, '#5fbcff'), circle(60, 12, 2, '#4fd6b0')];
+
+/** awake: open eyes and a smile. Otherwise asleep. wears: '', 'bow' (halfway) or 'crown' (all videos done). */
+export function sweet(index, awake, wears = '') {
   const body = BODIES[index % BODIES.length];
   const [x, y] = body.face;
   const ink = '#4a1d3d';
@@ -75,7 +79,28 @@ export function sweet(index, awake) {
     ? [circle(x - 11, y, 4.6, ink), circle(x + 11, y, 4.6, ink), circle(x - 9.4, y - 1.7, 1.6, '#fff'), circle(x + 12.6, y - 1.7, 1.6, '#fff'),
       path(`M${x - 5} ${y + 5}q5 6 10 0`, 'none', line)]
     : [path(`M${x - 15} ${y}q4 4 8 0`, 'none', line), path(`M${x + 7} ${y}q4 4 8 0`, 'none', line), circle(x, y + 7, 2.2, ink)];
-  return [...body.draw(colorOf(index)), circle(x - 18, y + 6, 4, '#ff5f8f', { opacity: 0.45 }), circle(x + 18, y + 6, 4, '#ff5f8f', { opacity: 0.45 }), ...face];
+  return [...body.draw(colorOf(index)), circle(x - 18, y + 6, 4, '#ff5f8f', { opacity: 0.45 }), circle(x + 18, y + 6, 4, '#ff5f8f', { opacity: 0.45 }), ...face,
+    ...(wears === 'crown' ? CROWN : wears === 'bow' ? BOW : [])];
+}
+
+/** A cutting-chai glass or a coffee mug. level: 1 full to 0 empty. */
+export function cup(drink, level, steam = false) {
+  const full = Math.max(0, Math.min(1, level));
+  const tea = drink === 'tea';
+  const ink = '#4a1d3d';
+  const line = { stroke: ink, 'stroke-width': 2.6, 'stroke-linecap': 'round', fill: 'none' };
+  const y = 88 - 52 * full;
+  const body = tea
+    ? [path('M25 28h50l-7 60a6 6 0 0 1-6 5H38a6 6 0 0 1-6-5Z', '#e9f6ff', { stroke: '#9fcbe4', 'stroke-width': 3 }),
+      full > 0.02 ? path(`M${25 + (y - 28) * 0.117 + 2} ${y}H${75 - (y - 28) * 0.117 - 2}L67 88a4 4 0 0 1-4 3H37a4 4 0 0 1-4-3Z`, '#cf7f3a') : null,
+      full > 0.1 ? rect(25 + (y - 28) * 0.117 + 2, y - 2, 46 - (y - 28) * 0.234, 5, 2.5, '#f0b77d') : null, path('M34 36l4 40', 'none', { stroke: '#fff', 'stroke-width': 4, 'stroke-linecap': 'round', opacity: 0.7 })]
+    : [path('M74 42h8a13 13 0 0 1 0 28h-9', 'none', { stroke: '#d63b86', 'stroke-width': 7 }), rect(20, 30, 56, 62, 14, '#d63b86'), rect(20, 28, 56, 60, 14, '#ff7db8'),
+      ['ellipse', { cx: 48, cy: 33, rx: 25, ry: 6, fill: '#c22f77' }], full > 0.02 ? ['ellipse', { cx: 48, cy: 33 + (1 - full) * 2, rx: 6 + 17 * full, ry: 1.5 + 3.5 * full, fill: '#6b3a1e' }] : null,
+      path('M30 46v24', 'none', { stroke: '#fff', 'stroke-width': 4, 'stroke-linecap': 'round', opacity: 0.6 })];
+  const x = tea ? 50 : 48;
+  return [...body, circle(x - 9, 60, 3.8, ink), circle(x + 9, 60, 3.8, ink), circle(x - 7.8, 58.6, 1.3, '#fff'), circle(x + 10.2, 58.6, 1.3, '#fff'),
+    path(`M${x - 4} 65q4 5 8 0`, 'none', line), circle(x - 16, 66, 3.4, '#ff5f8f', { opacity: 0.5 }), circle(x + 16, 66, 3.4, '#ff5f8f', { opacity: 0.5 }),
+    ...(steam ? [38, 50, 62].map((sx, i) => path(`M${sx} 21q-5-5 0-10t0-10`, 'none', { stroke: 'var(--steam)', 'stroke-width': 3.5, 'stroke-linecap': 'round', class: `steam s${i}` })) : [])].filter(Boolean);
 }
 
 export const JAR_SIZE = 30;

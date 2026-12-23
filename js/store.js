@@ -9,6 +9,8 @@ export const APP_ID = 'candy-rank';
 export const DB_NAME = 'candy-rank-db';
 export const MAX_MINUTES = 1440;
 export const MAX_REVISIONS = 3;
+/** Tentative July 2027 session date, reported Dec 2026. Editable in the app. */
+export const DEFAULT_EXAM_DATE = '2027-05-22';
 export const STATUSES = ['not_started', 'in_progress', 'completed'];
 
 /* ================= Schema and migrations =================
@@ -18,7 +20,7 @@ export const STATUSES = ['not_started', 'in_progress', 'completed'];
    3. Add BACKUP_MIGRATIONS[newVersion]: upgrades an older backup file.
    Every step from the old version to the new one runs in order.          */
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 const DB_MIGRATIONS = {
   1(db, tx) {
@@ -35,21 +37,30 @@ const DB_MIGRATIONS = {
     }));
     tx.objectStore('meta').put({ id: 'firstUseAt', value: new Date().toISOString() });
   },
-  // Example: 2(db, tx) { db.createObjectStore('tags', { keyPath: 'id' }); },
+  // Version 2: video tracking, and a preset exam date where none was set.
+  2(db, tx) {
+    db.createObjectStore('videos', { keyPath: 'id' });
+    const subjects = tx.objectStore('subjects');
+    const all = subjects.getAll();
+    all.onsuccess = () => all.result.forEach((s) => subjects.put({ ...s, videosTotal: null, videosBefore: 0 }));
+    const meta = tx.objectStore('meta');
+    const exam = meta.get('examDate');
+    exam.onsuccess = () => { if (!exam.result) meta.put({ id: 'examDate', value: DEFAULT_EXAM_DATE }); };
+  },
 };
 
 const BACKUP_MIGRATIONS = {
-  // Example: 2(data) { return { ...data, tags: [] }; },
+  2: (data) => ({ ...data, videos: [] }),
 };
 
-const DATA_STORES = ['subjects', 'books', 'topics', 'sessions', 'mcqs', 'mocks'];
+const DATA_STORES = ['subjects', 'books', 'topics', 'sessions', 'videos', 'mcqs', 'mocks'];
 const ALL_STORES = [...DATA_STORES, 'meta'];
 
 /* ================= In-memory copy =================
    The interface reads from here. Every change is written to IndexedDB first,
    and this copy changes only after the write succeeds.                     */
 
-export const state = { subjects: [], books: [], topics: [], sessions: [], mcqs: [], mocks: [], meta: {} };
+export const state = { subjects: [], books: [], topics: [], sessions: [], videos: [], mcqs: [], mocks: [], meta: {} };
 
 const maps = Object.fromEntries(ALL_STORES.map((name) => [name, new Map()]));
 
@@ -66,6 +77,7 @@ function refreshState() {
       b.createdAt - a.createdAt,
   );
   const newest = (a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt;
+  state.videos = [...maps.videos.values()];
   state.mcqs = [...maps.mcqs.values()].sort(newest);
   state.mocks = [...maps.mocks.values()].sort(newest);
   state.meta = Object.fromEntries([...maps.meta.values()].map((m) => [m.id, m.value]));
@@ -236,7 +248,7 @@ export function saveSubject(id, name) {
   assertValid({ name: nameError(name, state.subjects, id, 'subject name') });
   const record = id
     ? { ...findSubject(id), name: cleanName(name) }
-    : { id: newId(), name: cleanName(name), firstRead: null, revisions: [], createdAt: stamp() };
+    : { id: newId(), name: cleanName(name), firstRead: null, revisions: [], videosTotal: null, videosBefore: 0, createdAt: stamp() };
   return commit([put('subjects', record)]);
 }
 
@@ -252,6 +264,72 @@ export function withStage(subject, stage, today) {
 
 export const setStage = (id, stage, today) => commit([put('subjects', withStage(findSubject(id), stage, today))]);
 
+/** Pure. Videos watched: before using the app, plus every daily count. */
+export const videosDone = (subject, videos) =>
+  (subject.videosBefore || 0) + videos.reduce((sum, v) => sum + (v.subjectId === subject.id ? v.count : 0), 0);
+
+/**
+ * Pure. Finishing the last video marks the videos stage done. Going below the total
+ * takes that mark back, unless a revision has already been marked.
+ */
+export function syncVideoStage(subject, done, today) {
+  const complete = subject.videosTotal && done >= subject.videosTotal;
+  if (complete && !subject.firstRead) return withStage(subject, 1, today);
+  if (subject.videosTotal && !complete && subject.firstRead && !subject.revisions.length) return withStage(subject, 0, today);
+  return subject;
+}
+
+/** Add or take back one watched video today. Never below zero, never above the total. */
+export function countVideo(subjectId, step, today) {
+  const subject = findSubject(subjectId);
+  const done = videosDone(subject, state.videos);
+  if (step > 0 && subject.videosTotal && done >= subject.videosTotal) throw new Error('All videos of this subject are already counted.');
+  const id = `${subjectId}|${today}`;
+  const entry = maps.videos.get(id);
+  const ops = [];
+  if (step < 0 && !entry) {
+    // Nothing counted today: take it from the latest earlier day, or from the starting number.
+    const last = state.videos.filter((v) => v.subjectId === subjectId).sort((a, b) => b.date.localeCompare(a.date))[0];
+    if (last) ops.push(last.count > 1 ? put('videos', { ...last, count: last.count - 1 }) : del('videos', last.id));
+    else if (!subject.videosBefore) throw new Error('No videos to take back.');
+  } else {
+    const count = (entry?.count || 0) + step;
+    ops.push(count > 0 ? put('videos', { id, date: today, subjectId, count }) : del('videos', id));
+  }
+  const base = step < 0 && !ops.length ? { ...subject, videosBefore: subject.videosBefore - 1 } : subject;
+  ops.push(put('subjects', syncVideoStage(base, done + step, today)));
+  return commit(ops);
+}
+
+/** Returns an error message or ''. total may be null (not known yet). */
+export function videoNumbersError(total, done) {
+  if (total !== null && (!Number.isInteger(total) || total < 1 || total > 2000)) return 'Pending: use a whole number, or leave it empty.';
+  if (!Number.isInteger(done) || done < 0 || done > 2000) return 'Done: use a whole number.';
+  if (total !== null && done > total) return 'Done cannot be more than the total.';
+  return '';
+}
+
+/** rows: [{ id, total, done }]. The daily counts stay; only the starting number is adjusted. */
+export function saveVideoNumbers(rows, today) {
+  const ops = [];
+  for (const { id, total, done } of rows) {
+    const subject = findSubject(id);
+    const problem = videoNumbersError(total, done);
+    if (problem) throw new Error(`${subject.name}. ${problem}`);
+    const daily = state.videos.filter((v) => v.subjectId === id);
+    let logged = daily.reduce((sum, v) => sum + v.count, 0);
+    // Fewer than the app has counted: trim the newest days first.
+    for (const v of [...daily].sort((a, b) => b.date.localeCompare(a.date))) {
+      if (logged <= done) break;
+      const cut = Math.min(v.count, logged - done);
+      logged -= cut;
+      ops.push(v.count > cut ? put('videos', { ...v, count: v.count - cut }) : del('videos', v.id));
+    }
+    ops.push(put('subjects', syncVideoStage({ ...subject, videosTotal: total, videosBefore: done - logged }, done, today)));
+  }
+  return commit(ops);
+}
+
 /** Books and topics go with the subject. Sessions and MCQs are kept or deleted by choice. */
 export function deleteSubject(id, { deleteSessions }) {
   return commit([
@@ -264,6 +342,7 @@ export function deleteSubject(id, { deleteSessions }) {
         : put('sessions', { ...s, subjectId: null, bookId: null, topicId: null }))),
     ...state.mcqs.filter((m) => m.subjectId === id).map((m) =>
       (deleteSessions ? del('mcqs', m.id) : put('mcqs', { ...m, subjectId: null }))),
+    ...state.videos.filter((v) => v.subjectId === id).map((v) => del('videos', v.id)),
   ]);
 }
 
@@ -563,10 +642,11 @@ export const startTimer = () => {
   return setMeta('timer', { startedAt: now, segments: [], runningFrom: now });
 };
 
-export function pauseTimer() {
+/** drink: 'tea' or 'coffee', for the break screen. */
+export function pauseTimer(drink) {
   const { timer } = state.meta;
   const segments = [...timer.segments, { from: timer.runningFrom, to: Math.max(timer.runningFrom, Date.now()) }];
-  return setMeta('timer', { ...timer, segments, runningFrom: null });
+  return setMeta('timer', { ...timer, segments, runningFrom: null, drink });
 }
 
 export const resumeTimer = () => setMeta('timer', { ...state.meta.timer, runningFrom: Date.now() });
@@ -686,13 +766,14 @@ export function parseBackup(text, now = new Date()) {
     return name;
   };
 
+  const whole = (n) => (Number.isInteger(n) && n > 0 && n <= 2000 ? n : 0);
   const dates = (list) => (Array.isArray(list) ? list : []).filter(isDateKey).slice(0, MAX_REVISIONS);
 
   const subjects = [];
   data.subjects.forEach((r, i) => {
     const core = base(r, i, 'Subject');
     subjects.push({ ...core, name: named(r, i, 'Subject', subjects), firstRead: isDateKey(r.firstRead) ? r.firstRead : null,
-      revisions: isDateKey(r.firstRead) ? dates(r.revisions) : [] });
+      revisions: isDateKey(r.firstRead) ? dates(r.revisions) : [], videosTotal: whole(r.videosTotal) || null, videosBefore: whole(r.videosBefore) });
   });
   const subjectIds = new Set(subjects.map((s) => s.id));
 
@@ -760,6 +841,11 @@ export function parseBackup(text, now = new Date()) {
     };
   });
 
+  const videos = data.videos.map((r, i) => {
+    const core = base(r, i, 'Video count');
+    if (!isDateKey(r.date) || r.date > latest || !whole(r.count) || !subjectIds.has(r.subjectId) || r.id !== `${r.subjectId}|${r.date}`) fail('Video count', i, 'is not valid');
+    return { id: core.id, date: r.date, subjectId: r.subjectId, count: r.count };
+  });
   const mcqs = data.mcqs.map((r, i) => {
     const core = base(r, i, 'MCQ entry');
     if (Object.keys(mcqErrors(r, latest)).length) fail('MCQ entry', i, 'has invalid numbers or date');
@@ -773,7 +859,7 @@ export function parseBackup(text, now = new Date()) {
 
   const exported = Date.parse(file.exportedAt);
   return {
-    data: { subjects, books, topics, sessions, mcqs, mocks },
+    data: { subjects, books, topics, sessions, videos, mcqs, mocks },
     examDate: isDateKey(file.examDate) ? file.examDate : null,
     exportedAt: Number.isNaN(exported) || exported > now.getTime()
       ? null : new Date(exported).toISOString(),

@@ -117,6 +117,52 @@ export const STUDY_LINES = [
   'Protect your sleep. Tonight’s sleep holds today’s reading.',
 ];
 
+/** Used in place of the study line while the videos are going on (no MCQs logged yet). */
+export const VIDEO_LINES = [
+  'Pick any subject you feel like today. Every one of them counts.',
+  'One video now. Decide about the next one after it.',
+  'Pause the video and answer before the teacher does.',
+  'Watch at the speed you can follow, not the speed you can boast about.',
+  'After each video, close your eyes and say three things from it.',
+  'Notes open, phone away, video on. That is the whole recipe.',
+  'Do not rewrite the notes. Add only what you keep forgetting.',
+  'A half-watched video is waiting for you. Finish that one first.',
+  'Mix a long subject with a short one today.',
+  'Star the parts you had to rewind. Those are your revision list.',
+  'Two focused videos beat five in the background.',
+  'Chai in one hand, notes in the other. Begin.',
+  'Watch the topic you keep skipping. Just the first ten minutes.',
+  'Tired of one subject? Switch. No order to follow here.',
+  'Before a new video, glance at the last page of yesterday.',
+  'Draw the one table the teacher spent the longest on.',
+  'Make today a small-subject day and finish something whole.',
+  'Stand up between videos. Your back is also preparing.',
+  'Count videos understood, not videos played.',
+  'Explain today’s best video to someone in one minute.',
+  'If your mind wanders twice, take a coffee break and come back.',
+  'The video bar moves only when you press play. Press play.',
+  'Keep a tiny list of drugs and doses from today’s videos.',
+  'End with an easy video. Leave the desk happy.',
+  'Morning brain gets the hard subject. Evening brain gets the friendly one.',
+  'One subject almost done? Give it today and wake that crown.',
+  'Your future self will revise from today’s notes. Be kind to her or him.',
+];
+
+/** One name per level. The last name stays for all higher levels. */
+export const LEVEL_NAMES = ['Sugar Grain', 'Mishri Cube', 'Toffee Starter', 'Laddoo Learner', 'Barfi Brain', 'Jalebi Genius', 'Macaron Master',
+  'Cupcake Captain', 'Kulfi Commander', 'Rasgulla Ranker', 'Gulab Jamun Guru', 'Motichoor Maestro', 'Mithai Magician', 'Dessert Doctor', 'Candy Consultant', 'Sweet Topper'];
+
+/** Said by the sweets when tapped. */
+export const CHEERS = [
+  'You showed up. That is the hardest part!', 'I believe in you, extra sugar on top.', 'One more video? I will watch with you.',
+  'You are doing so well!', 'Tiny steps, big rank energy.', 'Drink some water, superstar.', 'Look at you, studying and everything!',
+  'I saw that focus. Impressive!', 'Go on, make me proud. I already am.', 'Breathe in. Shoulders down. Play.',
+  'You and me, one video at a time.', 'Doctor sahab, the next video is ready!', 'Your notes look delicious today.', 'Chai later. Glory first. Or both!',
+];
+
+export const TEA_LINES = ['Chai break! Sip slowly.', 'Adrak chai fixes many things.', 'Cutting chai, full energy.'];
+export const COFFEE_LINES = ['Coffee break! Smell it first.', 'Warm mug, calm mind.', 'Sip, stretch, smile.'];
+
 /** Used near the exam in place of the daily study line. Keys are days left. */
 export const COUNTDOWN_LINES = {
   7: 'One week left. Revise what you know. Start nothing new.',
@@ -130,7 +176,7 @@ export const COUNTDOWN_LINES = {
 };
 
 /** Same message all day, new one at midnight. dayNumber counts days since 1970. */
-export function dailyMessage(dayNumber, daysLeft = null) {
+export function dailyMessage(dayNumber, daysLeft = null, videosFirst = false) {
   const at = (list) => list[((dayNumber % list.length) + list.length) % list.length];
-  return { affirmation: at(AFFIRMATIONS), study: COUNTDOWN_LINES[daysLeft] || at(STUDY_LINES) };
+  return { affirmation: at(AFFIRMATIONS), study: COUNTDOWN_LINES[daysLeft] || at(videosFirst ? VIDEO_LINES : STUDY_LINES) };
 }

@@ -2,8 +2,8 @@
 
 import * as store from './store.js';
 import * as stats from './stats.js';
-import { dailyMessage } from './content.js';
-import { JAR_SIZE, jar, sweet } from './sweets.js';
+import { CHEERS, COFFEE_LINES, LEVEL_NAMES, TEA_LINES, dailyMessage } from './content.js';
+import { JAR_SIZE, cup, jar, sweet } from './sweets.js';
 
 const { state } = store;
 const fmt = stats.formatMinutes;
@@ -50,12 +50,25 @@ const drawing = (parts, viewBox, props = {}, label = '') => s('svg', {
   viewBox, ...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': 'true' }), ...props,
 }, parts.map(([tag, attributes]) => s(tag, attributes)));
 
-/** Position in the subject list decides which sweet a subject is. */
+const doneOf = (subject) => store.videosDone(subject, state.videos);
+
+/** Position in the subject list decides which sweet a subject is. The first video wakes it. */
 const sweetOf = (subject, props = {}) => {
-  const awake = stats.subjectStage(subject) > 0;
-  return drawing(sweet(Math.max(0, state.subjects.findIndex((x) => x.id === subject.id)), awake), '0 0 100 100',
-    { ...props, class: `sweet ${awake ? 'awake' : 'asleep'} ${props.class || ''}` });
+  const done = doneOf(subject);
+  const stage = stats.subjectStage(subject);
+  const awake = done > 0 || stage > 0;
+  const wears = stage > 0 ? 'crown' : subject.videosTotal && done * 2 >= subject.videosTotal ? 'bow' : '';
+  return drawing(sweet(Math.max(0, state.subjects.findIndex((x) => x.id === subject.id)), awake, wears), '0 -10 100 110',
+    { ...props, class: `sweet ${awake ? 'awake' : 'asleep'}` });
 };
+
+let lastPicked = '';
+/** A random line, never the same one twice in a row. */
+function any(list) {
+  const choices = list.filter((x) => x !== lastPicked);
+  lastPicked = choices[Math.floor(Math.random() * choices.length)];
+  return lastPicked;
+}
 
 function dateLabel(key, { year = false, weekday = true } = {}) {
   const [y, m, d] = key.split('-').map(Number);
@@ -120,16 +133,20 @@ function saveProblem(error) {
 /** Run a change, redraw, and offer Undo when a message is given. */
 async function change(run, message, extraActions = () => []) {
   try {
+    const levelBefore = stats.levelFor(score()).level;
     const result = await run();
+    const levelNow = stats.levelFor(score()).level;
     const undo = Array.isArray(result) ? result : result?.undo;
     if (message) {
-      const text = typeof message === 'function' ? message(result) : message;
+      const said = typeof message === 'function' ? message(result) : message;
+      const text = levelNow > levelBefore ? `Level ${levelNow}: ${levelName(levelNow)}! ${said}` : said;
       const undoAction = ['Undo', () => change(() => store.commit(undo), 'Undone', () => null)];
       const extra = extraActions(result);
       toast(text, extra ? [...extra, undoAction] : []);
     } else hideToast();
     channel?.postMessage('changed');
     render();
+    if (levelNow > levelBefore) sprinkle(60);
     return true;
   } catch (error) {
     saveProblem(error);
@@ -413,6 +430,17 @@ function clockText(ms) {
   return `${Math.floor(total / 3600)}:${two(Math.floor(total / 60) % 60)}:${two(total % 60)}`;
 }
 
+/* A break is one ten-minute cup. The cup empties; nothing rings or blames. */
+const BREAK_MS = 10 * 60000;
+const breakMs = () => Math.max(0, Date.now() - (state.meta.timer?.segments.at(-1)?.to ?? Date.now()));
+const cupLevel = () => Math.max(0, 1 - breakMs() / BREAK_MS);
+function breakText() {
+  const left = Math.ceil((BREAK_MS - breakMs()) / 60000);
+  if (left <= 0) return 'Your cup is empty. Come back when you are ready.';
+  const lines = state.meta.timer.drink === 'coffee' ? COFFEE_LINES : TEA_LINES;
+  return `${lines[new Date(state.meta.timer.startedAt).getMinutes() % lines.length]} About ${left} min left in the cup.`;
+}
+
 /** Wall-clock ring: 60 ticks. One tick lights up per minute of the current hour. */
 function clockFace(running) {
   const lit = Math.floor(elapsedMs() / 60000) % 60;
@@ -426,11 +454,19 @@ function clockFace(running) {
     ticks.push(s('line', { x1, y1, x2, y2, class: `tick t${i % 6}${running && i < lit ? ' on' : ''}`,
       'stroke-width': i % 5 === 0 ? 7 : 4.5, 'stroke-linecap': 'round' }));
   }
+  if (isPaused()) {
+    const drink = state.meta.timer.drink === 'coffee' ? 'coffee' : 'tea';
+    return h('div', { class: 'break' },
+      h('div', { id: 'cup' }, drawing(cup(drink, cupLevel(), cupLevel() > 0.15), '0 0 100 100')),
+      h('p', { class: 'big' }, drink === 'tea' ? 'Chai break' : 'Coffee break'),
+      h('p', { id: 'break-text' }, breakText()),
+      h('p', { class: 'small' }, `Studied so far: ${clockText(elapsedMs())}`));
+  }
   return h('div', { class: 'face' },
     s('svg', { viewBox: '0 0 248 248', 'aria-hidden': 'true' }, ticks),
     h('div', { class: 'time', role: 'timer' },
       h('div', { id: 'elapsed' }, clockText(running ? elapsedMs() : 0)),
-      h('span', null, isPaused() ? 'Paused' : running
+      h('span', null, running
         ? `Started ${stats.toTimeKey(new Date(state.meta.timer.startedAt))}` : 'Timer')));
 }
 
@@ -451,7 +487,7 @@ function stopTimer() {
   }
   change(
     () => store.saveTimer(pick, parts),
-    parts.length > 1 ? `Saved ${fmt(minutes)} over ${parts.length} days` : `Saved ${fmt(minutes)}. Sweet!`,
+    parts.length > 1 ? `Saved ${fmt(minutes)} over ${parts.length} days` : `Saved ${fmt(minutes)}. ${any(CHEERS)}`,
     ({ record }) => (parts.length > 1 ? [] : [['Edit', () => openSessionForm(store.findSession(record.id))]]),
   );
 }
@@ -484,8 +520,8 @@ function sessionRow(session) {
 const isIos = /iPhone|iPad|iPod/.test(navigator.userAgent)
   || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const isInstalled = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
-const hasData = () => state.sessions.length + state.topics.length + state.books.length + state.mcqs.length + state.mocks.length > 0
-  || state.subjects.some((x) => x.firstRead);
+const hasData = () => state.sessions.length + state.topics.length + state.books.length + state.mcqs.length + state.mocks.length + state.videos.length > 0
+  || state.subjects.some((x) => x.firstRead || x.videosTotal || x.videosBefore);
 const backupStatus = () =>
   stats.exportStatus(state.meta.lastExportAt, state.meta.firstUseAt, Date.now(), hasData());
 
@@ -508,7 +544,7 @@ function todayView() {
   const day = today();
   const range = { from: day, to: day };
   const left = stats.daysLeft(state.meta.examDate, day);
-  const message = dailyMessage(stats.daysBetween('1970-01-01', day), left);
+  const message = dailyMessage(stats.daysBetween('1970-01-01', day), left, !state.mcqs.length);
   const head = h('header', { class: 'head' },
     h('div', null, h('h1', null, 'Today'), h('p', { class: 'muted' }, dateLabel(day))),
     h('div', { class: 'total' },
@@ -520,7 +556,8 @@ function todayView() {
         : left === 0 ? h('b', null, 'INI-CET is today. All the best!')
           : h('b', null, 'Exam done. Tap to set your next date'));
   const daily = h('section', { class: 'daily', 'aria-label': "Today's message" },
-    drawing(sweet(stats.daysBetween('1970-01-01', day), true), '0 0 100 100', { class: 'sweet awake' }),
+    h('button', { type: 'button', class: 'mascot', 'aria-label': 'Get a cheer', onClick: (e) => cheer(e.currentTarget) },
+      drawing(sweet(stats.daysBetween('1970-01-01', day), true), '0 0 100 100', { class: 'sweet awake' })),
     h('div', null, h('p', { class: 'affirmation' }, message.affirmation), h('p', { class: 'nudge' }, message.study)));
 
   const running = Boolean(state.meta.timer);
@@ -537,14 +574,19 @@ function todayView() {
     installNotice(),
     backupNotice(true),
     countdown,
+    levelSection(),
     daily,
+    videoSection(left),
     h('section', { class: 'clock', 'aria-label': 'Timer' },
       picker.node,
       clockFace(running),
       h('div', { class: 'btn-row' }, running
         ? [
-          h('button', { type: 'button', class: 'btn', 'data-key': 'pause', onClick: () => change(isPaused() ? store.resumeTimer : store.pauseTimer) },
-            isPaused() ? 'Resume' : 'Pause'),
+          isPaused()
+            ? h('button', { type: 'button', class: 'btn', 'data-key': 'pause', onClick: () => change(store.resumeTimer) }, 'Back to study')
+            : [['tea', 'Chai break'], ['coffee', 'Coffee break']].map(([drink, label]) => h('button', {
+              type: 'button', class: 'btn drink', 'data-key': `pause-${drink}`, onClick: () => change(() => store.pauseTimer(drink)),
+            }, drawing(cup(drink, 1), '0 0 100 100'), label)),
           h('button', { type: 'button', class: 'btn', 'data-key': 'timer', onClick: stopTimer }, 'Stop and save'),
           h('button', { type: 'button', class: 'btn quiet', onClick: confirmDiscard }, 'Discard'),
         ]
@@ -558,6 +600,7 @@ function todayView() {
           'aria-label': `Log ${fmt(m)}`,
         }, m < 60 ? `${m} min` : `${m / 60} h`)),
         h('button', { type: 'button', class: 'btn', onClick: () => openSessionForm(null) }, 'Other'))),
+    cupsSection(stats.totalMinutes(state.sessions, range)),
     jarSection(day),
     h('section', { class: 'section' },
       h('div', { class: 'section-head' }, h('h2', null, "Today's sessions"),
@@ -568,14 +611,122 @@ function todayView() {
   ];
 }
 
-const otherDays = () => [...state.mcqs, ...state.mocks].map((x) => x.date);
+const otherDays = () => [...state.videos, ...state.mcqs, ...state.mocks].map((x) => x.date);
+
+/** The sweet wiggles and says something kind. */
+function cheer(button) {
+  toast(any(CHEERS));
+  button.classList.remove('wiggle');
+  void button.offsetWidth; // restart the animation
+  button.classList.add('wiggle');
+}
+
+const videoRows = () => state.subjects.map((x) => ({ total: x.videosTotal, done: doneOf(x) }));
+
+async function addVideo(subjectId, step) {
+  const before = store.findSubject(subjectId);
+  const wasAsleep = !doneOf(before) && !before.firstRead;
+  const ok = await change(() => store.countVideo(subjectId, step, today()), () => {
+    const now = store.findSubject(subjectId);
+    if (step < 0) return 'One video taken back';
+    if (now.firstRead && !before.firstRead) return `${now.name}: all videos done! Crown earned.`;
+    return wasAsleep ? `${now.name} woke up! ${any(CHEERS)}` : any(CHEERS);
+  });
+  const now = store.findSubject(subjectId);
+  if (ok && step > 0) sprinkle(now.firstRead && !before.firstRead ? 60 : 16);
+}
+
+const score = () => stats.points({
+  videos: videoRows().reduce((sum, r) => sum + r.done, 0),
+  minutes: stats.totalMinutes(state.sessions),
+  crowns: state.subjects.filter((x) => x.firstRead).length,
+  revisions: state.subjects.reduce((sum, x) => sum + x.revisions.length, 0),
+  mcqs: stats.mcqSummary(state.mcqs).attempted,
+});
+const levelName = (level) => LEVEL_NAMES[Math.min(level, LEVEL_NAMES.length) - 1];
+
+function levelSection() {
+  const total = score();
+  const now = stats.levelFor(total);
+  return h('section', { class: 'level', 'aria-label': 'Level' },
+    h('b', { class: 'badge' }, String(now.level)),
+    h('div', null,
+      h('div', { class: 'top' }, h('b', null, levelName(now.level)), h('span', null, plural(total, 'point'))),
+      progressBar(now.percent, 'Progress to the next level'),
+      h('p', { class: 'small muted' }, `${plural(now.left, 'point')} to ${levelName(now.level + 1)}`)));
+}
+
+/** Overall video progress and one tap for the subject chosen in the timer. */
+function videoSection(left) {
+  const plan = stats.videoPlan(videoRows(), left);
+  const todayCount = stats.videosIn(state.videos, { from: today(), to: today() });
+  const subject = store.findSubject(currentPick().subjectId);
+  const full = subject?.videosTotal && doneOf(subject) >= subject.videosTotal;
+  return h('section', { class: 'videos' },
+    h('div', { class: 'section-head' }, h('h2', null, 'Revision videos'), h('span', { class: 'muted' }, `${todayCount} today`)),
+    plan.known ? [progressBar(plan.percent, 'Videos watched'),
+      h('p', null, plan.left ? `${plan.done} of ${plan.total} watched. ${plan.left} to go.` : `All ${plan.total} watched. Amazing!`),
+      plan.perDay ? h('p', { class: 'small muted' }, `About ${plural(plan.perDay, 'video')} a day finishes them by the exam. Finish sooner to leave time for revision.`) : null,
+      plan.known < state.subjects.length ? h('p', { class: 'small muted' }, `Numbers added for ${plan.known} of ${plural(state.subjects.length, 'subject')}.`) : null]
+      : h('p', null, 'Tell me how many World of Revision videos are done and pending. Then watch the bar grow.'),
+    h('div', { class: 'btn-row' },
+      subject && !full ? h('button', { type: 'button', class: 'btn primary', 'data-key': 'plus-video', onClick: () => addVideo(subject.id, 1) }, `+1 ${subject.name} video`) : null,
+      h('button', { type: 'button', class: 'btn', 'data-key': 'numbers', onClick: () => openVideoNumbers() }, plan.known ? 'Edit numbers' : 'Add my videos')));
+}
+
+/** Total and watched numbers, for one subject or all of them. */
+function openVideoNumbers(only = null) {
+  const list = only ? [only] : state.subjects;
+  const rows = list.map((subject) => {
+    const pending = numberBox(subject.videosTotal ? subject.videosTotal - doneOf(subject) : '', { maxlength: 4, 'aria-label': `${subject.name}, pending`, placeholder: '?' });
+    const done = numberBox(doneOf(subject) || '', { maxlength: 4, 'aria-label': `${subject.name}, done`, placeholder: '0' });
+    const error = h('p', { class: 'duration-error', role: 'alert', hidden: true });
+    return { subject, pending, done, error, node: h('div', { class: 'numbers' }, h('span', null, subject.name), done, pending, error) };
+  });
+  openDialog({
+    title: only ? `${only.name} videos` : 'Your videos',
+    body: [h('p', { class: 'small muted' }, 'Look at World of Revision in the Marrow app. Type how many videos are done and how many are pending. Leave a subject empty if you do not know yet.'),
+      h('div', { class: 'numbers heads', 'aria-hidden': 'true' }, h('span', null, 'Subject'), h('span', null, 'Done'), h('span', null, 'Pending')), rows.map((r) => r.node)],
+    submitLabel: 'Save numbers',
+    submit: () => {
+      const values = rows.map((r) => {
+        const done = r.done.value.trim() ? wholeNumber(r.done) : 0;
+        const pending = r.pending.value.trim() ? wholeNumber(r.pending) : null;
+        return { id: r.subject.id, done, total: pending === null || pending + done === 0 ? null : pending + done };
+      });
+      let first = null;
+      values.forEach((v, i) => {
+        const problem = store.videoNumbersError(v.total, v.done);
+        rows[i].error.textContent = problem;
+        rows[i].error.hidden = !problem;
+        if (problem && !first) first = rows[i];
+      });
+      if (first) { first.done.focus(); return false; }
+      const changed = values.filter((v) => { const x = store.findSubject(v.id); return x.videosTotal !== v.total || doneOf(x) !== v.done; });
+      return changed.length ? change(() => store.saveVideoNumbers(changed, today()), 'Video numbers saved') : true;
+    },
+  });
+}
+
+/** Today's cups: chai and coffee in turn, one per 25 minutes of study. */
+function cupsSection(minutes) {
+  const cups = stats.cupsFor(minutes);
+  const shown = Math.min(cups, 11);
+  const toNext = Math.max(1, Math.ceil(stats.CUP_MINUTES - (minutes % stats.CUP_MINUTES)));
+  return h('section', { class: 'section' },
+    h('h2', null, 'Chai and coffee shelf'),
+    h('div', { class: 'cups', role: 'img', 'aria-label': `${plural(cups, 'cup')} today` },
+      Array.from({ length: shown }, (_, i) => drawing(cup(i % 2 ? 'coffee' : 'tea', 1, true), '0 0 100 100')),
+      drawing(cup(cups % 2 ? 'coffee' : 'tea', (minutes % stats.CUP_MINUTES) / stats.CUP_MINUTES), '0 0 100 100', { class: 'filling' })),
+    h('p', null, `${cups ? `${plural(cups, 'cup')} filled today. ` : ''}${plural(toNext, 'minute')} of study to fill the next one.`));
+}
 
 /** The jar only fills. A missed day never empties it. */
 function jarSection(day) {
   const active = stats.activeDays(state.sessions, otherDays());
   const { full, inJar } = stats.jarCount(active.length, JAR_SIZE);
   const { current } = stats.streaks(state.sessions, day, otherDays());
-  const line = !active.length ? 'Study today to drop in your first sweet.'
+  const line = !active.length ? 'Study or watch a video to drop in your first sweet.'
     : active.includes(day) ? "Today's sweet is in. Lovely work."
       : current ? 'Study a little today to add the next sweet.'
         : 'Welcome back. Your jar kept every sweet.';
@@ -590,7 +741,7 @@ function jarSection(day) {
 
 function editExamDate() {
   const input = h('input', { type: 'date', value: state.meta.examDate || '' });
-  const wrap = field('Exam date', input, 'Check the date on aiimsexams.ac.in. Clear the box to remove the countdown.');
+  const wrap = field('Exam date', input, 'Preset: 22 May 2027, a tentative date. Check aiimsexams.ac.in and change it if needed. Clear the box to remove the countdown.');
   openDialog({
     title: 'INI-CET date',
     body: [wrap],
@@ -730,59 +881,44 @@ function searchable(scope, label, content) {
   return [h('div', { class: 'search' }, input, clear), summary, results, normal];
 }
 
-const STAGE_NAMES = ['Not started', 'First read', 'Revision 1', 'Revision 2', 'Revision 3'];
+const STAGE_NAMES = ['Not started', 'Videos done', 'Revision 1', 'Revision 2', 'Revision 3'];
 
 /** Three hearts: one per revision. */
 const hearts = (count) => s('svg', { viewBox: '0 0 66 20', class: 'hearts', 'aria-hidden': 'true' }, [0, 1, 2].map((i) =>
   s('path', { class: i < count ? 'on' : '', transform: `translate(${i * 22 + 1} 1)`,
     d: 'M10 17C3 12 1 9 1 5.500A4.500 4.500 0 0 1 10 4a4.500 4.500 0 0 1 9 1.500C19 9 17 12 10 17Z'.replaceAll('.500', '.5') })));
 
-/** Subjects along a winding path. The sweet wakes up after the first read. */
-function sweetPath() {
-  const LANES = [50, 78, 50, 22];
-  const STEP = 128;
-  const at = (i) => [LANES[i % 4], i * STEP + 52];
-  const points = state.subjects.map((_, i) => at(i));
-  const line = points.map(([x, y], i) => {
-    if (!i) return `M${x} ${y}`;
-    const [px, py] = points[i - 1];
-    return `C${px} ${py + STEP / 2} ${x} ${y - STEP / 2} ${x} ${y}`;
-  }).join('');
-  const height = points.length * STEP + 10;
-  const nodes = state.subjects.map((subject, i) => {
-    const stage = stats.subjectStage(subject);
-    const node = h('li', null, h('a', { href: `#/subject/${subject.id}`, 'data-key': `map-${subject.id}`,
-      'aria-label': `${subject.name}. ${STAGE_NAMES[stage]}` },
-    sweetOf(subject), h('span', { class: 'name' }, subject.name), hearts(stage - 1)));
-    node.style.left = `${points[i][0]}%`;
-    node.style.top = `${i * STEP}px`;
-    return node;
-  });
-  const track = h('div', { class: 'path' },
-    s('svg', { viewBox: `0 0 100 ${height}`, preserveAspectRatio: 'none', 'aria-hidden': 'true' },
-      s('path', { d: line, class: 'road' }), s('path', { d: line, class: 'dash' })),
-    h('ol', null, nodes));
-  track.style.height = `${height}px`;
-  return track;
+/** One card per subject. No order: each has its own +1 button. */
+function subjectCard(subject) {
+  const done = doneOf(subject);
+  const total = subject.videosTotal;
+  const full = total && done >= total;
+  const count = total ? `${done} of ${total} videos` : done ? plural(done, 'video') : 'Not started';
+  return h('li', { class: `card c${state.subjects.indexOf(subject) % 6}` },
+    h('a', { href: `#/subject/${subject.id}`, 'data-key': `card-${subject.id}` },
+      sweetOf(subject), h('b', null, subject.name), h('span', { class: 'small' }, count),
+      progressBar(total ? (done / total) * 100 : 0, `${subject.name}, videos watched`, true), hearts(stats.subjectStage(subject) - 1)),
+    full ? h('span', { class: 'finished' }, 'Finished!')
+      : h('button', { type: 'button', class: 'btn', 'data-key': `add-${subject.id}`, 'aria-label': `Add one ${subject.name} video`, onClick: () => addVideo(subject.id, 1) }, '+1 video'));
 }
 
 function subjectsView() {
-  const stages = state.subjects.map(stats.subjectStage);
-  const awake = stages.filter((x) => x > 0).length;
-  const revisions = stages.reduce((sum, x) => sum + Math.max(0, x - 1), 0);
+  const awake = state.subjects.filter((x) => doneOf(x) || x.firstRead).length;
+  const crowns = state.subjects.filter((x) => x.firstRead).length;
   return [
-    h('header', { class: 'head' }, h('h1', null, 'Sweet path'),
+    h('header', { class: 'head' }, h('h1', null, 'Subjects'),
       h('button', { type: 'button', class: 'btn', onClick: addSubject }, 'Add subject')),
     state.subjects.length
-      ? [h('p', null, awake ? `${awake} of ${plural(state.subjects.length, 'sweet')} awake. ${plural(revisions, 'revision')} done.`
-        : 'Every sweet is asleep. Finish the first read of a subject to wake it.'),
-      searchable({}, 'Search your topics', sweetPath())]
+      ? [h('p', null, awake ? `${awake} of ${plural(state.subjects.length, 'sweet')} awake. ${plural(crowns, 'crown')} earned.`
+        : 'All asleep! Watch one video of any subject to wake its sweet.'),
+      h('p', { class: 'small muted' }, 'No order to follow. Start any subject, any day.'),
+      searchable({}, 'Search your topics', h('ul', { class: 'cards' }, state.subjects.map(subjectCard)))]
       : empty('No subjects yet. Add your first one.',
         h('button', { type: 'button', class: 'btn primary', onClick: addSubject }, 'Add subject')),
   ];
 }
 
-const missing = (what) => [empty(`This ${what} no longer exists.`, h('a', { class: 'btn primary', href: '#/subjects' }, 'Open Path'))];
+const missing = (what) => [empty(`This ${what} no longer exists.`, h('a', { class: 'btn primary', href: '#/subjects' }, 'Open Subjects'))];
 
 function progressHead(item, progress, sessions, onEdit) {
   return [
@@ -804,21 +940,29 @@ function subjectView(id) {
   const sessions = state.sessions.filter((x) => x.subjectId === id);
   const mcq = stats.mcqSummary(state.mcqs.filter((x) => x.subjectId === id));
   const stage = stats.subjectStage(subject);
+  const watched = doneOf(subject);
   const lastDate = subject.revisions.at(-1) || subject.firstRead;
   const topics = stats.topicProgress(state.topics, (t) => t.subjectId === id);
   const setStage = async (next) => {
     const up = next > stage;
     const ok = await change(() => store.setStage(id, next, today()),
-      !up ? `Back to: ${STAGE_NAMES[next].toLowerCase()}` : stage === 0 ? `${subject.name} is awake!` : `${STAGE_NAMES[next]} done. Sweet!`);
-    if (ok && up) sprinkle();
+      !up ? `Back to: ${STAGE_NAMES[next].toLowerCase()}` : stage === 0 ? `${subject.name}: videos done! Crown earned.` : `${STAGE_NAMES[next]} done. ${any(CHEERS)}`);
+    if (ok && up) sprinkle(60);
   };
   return [
-    h('a', { class: 'back', href: '#/subjects' }, icon('back'), 'Sweet path'),
+    h('a', { class: 'back', href: '#/subjects' }, icon('back'), 'Subjects'),
     h('header', { class: 'head' }, h('h1', null, subject.name),
       h('button', { type: 'button', class: 'btn', onClick: () => editSubject(subject) }, 'Edit')),
-    h('section', { class: 'stage', 'aria-label': 'Reading and revisions' },
-      sweetOf(subject),
-      h('p', null, stage ? `${STAGE_NAMES[stage]} done on ${dateLabel(lastDate, { weekday: false })}` : 'Asleep. Finish the first read to wake this sweet.'),
+    h('section', { class: 'stage', 'aria-label': 'Videos and revisions' },
+      h('button', { type: 'button', class: 'mascot', 'aria-label': `Get a cheer from ${subject.name}`, onClick: (e) => cheer(e.currentTarget) }, sweetOf(subject)),
+      h('p', { class: 'big' }, subject.videosTotal ? `${watched} of ${subject.videosTotal}` : String(watched)),
+      h('p', { class: 'muted' }, subject.videosTotal ? 'videos watched' : 'videos done. Pending not added yet.'),
+      subject.videosTotal ? progressBar((watched / subject.videosTotal) * 100, 'Videos watched') : null,
+      h('div', { class: 'btn-row count' },
+        h('button', { type: 'button', class: 'btn', 'data-key': 'minus', disabled: !watched, 'aria-label': 'Take back one video', onClick: () => addVideo(id, -1) }, '−1'),
+        h('button', { type: 'button', class: 'btn primary', 'data-key': 'plus', disabled: Boolean(subject.videosTotal && watched >= subject.videosTotal), onClick: () => addVideo(id, 1) }, '+1 video')),
+      h('button', { type: 'button', class: 'link', onClick: () => openVideoNumbers(subject) }, subject.videosTotal ? 'Edit numbers' : 'Add done and pending'),
+      h('p', null, stage ? `${STAGE_NAMES[stage]} done on ${dateLabel(lastDate, { weekday: false })}` : watched ? 'Finish the videos to earn the crown.' : 'Asleep. One video wakes this sweet.'),
       h('div', { class: 'steps' }, STAGE_NAMES.slice(1).map((name, i) => h('button', {
         type: 'button', 'aria-pressed': String(stage > i), 'data-key': `stage-${i + 1}`,
         onClick: () => setStage(stage === i + 1 ? i : i + 1),
@@ -826,8 +970,7 @@ function subjectView(id) {
       stage ? h('p', { class: 'small muted' }, 'Tap the last filled step again to take it back.') : null),
     h('dl', { class: 'figures plain' },
       h('div', null, h('dt', null, 'Studied'), h('dd', null, fmt(stats.totalMinutes(sessions)))),
-      h('div', null, h('dt', null, 'MCQ accuracy'), h('dd', null, mcq.attempted ? `${mcq.accuracy}%` : 'None yet'))),
-    h('button', { type: 'button', class: 'btn wide log-mcq', onClick: () => openMcqForm(null, id) }, 'Log MCQs'),
+      h('div', null, h('dt', null, mcq.attempted ? 'MCQ accuracy' : 'Revisions'), h('dd', null, mcq.attempted ? `${mcq.accuracy}%` : `${Math.max(0, stage - 1)} of 3`))),
     topics.total ? [progressBar(topics.percent, 'Topics completed'), h('p', { class: 'small muted' }, `${topics.percent}%, ${progressText(topics)}`)] : null,
     searchable({ subjectId: id }, `Search ${subject.name}`, [h('section', { class: 'section' },
       h('div', { class: 'section-head' }, h('h2', null, 'Books'),
@@ -1149,6 +1292,8 @@ function practiceView() {
   };
   return [
     h('header', { class: 'head' }, h('h1', null, 'Practice')),
+    state.mcqs.length || state.mocks.length ? null : h('div', { class: 'later' }, drawing(cup('coffee', 1, true), '0 0 100 100'),
+      h('p', null, 'This room is for later. Finish your videos first. It opens whenever you are ready.')),
     h('div', { class: 'btn-row' },
       h('button', { type: 'button', class: 'btn primary', 'data-key': 'add-mcq', onClick: () => openMcqForm(null) }, 'Log MCQs'),
       h('button', { type: 'button', class: 'btn', 'data-key': 'add-mock', onClick: () => openMockForm(null) }, 'Add mock test')),
@@ -1166,23 +1311,23 @@ function practiceView() {
         h('h3', { class: 'sub' }, 'Entries'),
         h('ul', { class: 'list' }, state.mcqs.slice(0, mcqLimit).map(mcqRow)),
         state.mcqs.length > mcqLimit ? h('button', { type: 'button', class: 'btn wide more', onClick: () => { mcqLimit += 30; render(); } }, 'Show older entries') : null,
-      ] : empty('No MCQs yet. Solve a few, then log how many were correct.')),
+      ] : empty('No MCQs yet. No hurry.')),
     h('section', { class: 'section' }, h('h2', null, 'Mock tests'),
       state.mocks.length ? [mockChart(state.mocks), h('ul', { class: 'list mocks' }, state.mocks.map((m) => h('li', null,
         h('button', { type: 'button', class: 'row', 'data-key': `mock-${m.id}`, onClick: () => openMockForm(m) },
           h('div', { class: 'top' }, h('span', null, m.name), h('span', null, `${stats.mockPercent(m)}%`)),
           h('p', { class: 'small muted' }, `${m.score} of ${m.maxScore}, ${dateLabel(m.date)}`)))))]
-        : empty('No mock tests yet. Add one to see your trend.')),
+        : empty('No mock tests yet. No hurry.')),
   ];
 }
 
 /** A short burst of sprinkles. Skipped when the phone asks for reduced motion. */
-function sprinkle() {
+function sprinkle(count = 28) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const box = h('div', { class: 'sprinkles', 'aria-hidden': 'true' });
-  for (let i = 0; i < 28; i += 1) {
+  for (let i = 0; i < count; i += 1) {
     const bit = h('i', { class: `b${i % 6}` });
-    const angle = (i / 28) * 2 * Math.PI;
+    const angle = (i / count) * 2 * Math.PI;
     const reach = 90 + (i % 4) * 34;
     bit.style.setProperty('--x', `${Math.cos(angle) * reach}px`);
     bit.style.setProperty('--y', `${Math.sin(angle) * reach}px`);
@@ -1327,8 +1472,9 @@ function statsView() {
     figure('Average per study day', fmt(average.minutes)),
     figure('Current streak', plural(streak.current, 'day')),
     figure('Longest streak', plural(streak.longest, 'day')),
-    figure('MCQs attempted', String(mcq.attempted)),
-    figure('MCQ accuracy', mcq.attempted ? `${mcq.accuracy}%` : 'None yet')));
+    figure('Videos watched', String(stats.videosIn(state.videos, range))),
+    figure('Cups filled', String(stats.cupsFor(total))),
+    mcq.attempted ? [figure('MCQs attempted', String(mcq.attempted)), figure('MCQ accuracy', `${mcq.accuracy}%`)] : null));
 
   if (!state.sessions.length) {
     parts.push(h('section', { class: 'section' }, empty('No study time yet. Charts appear after your first session.',
@@ -1361,7 +1507,7 @@ function statsView() {
       return h('li', null, line(h('strong', null, name), fmt(row.minutes), share(row.minutes), `${name}, share of study time`),
         row.books.length ? h('ul', null, row.books.map((b) => h('li', { class: 'small' },
           line(b.book?.name || 'No book', fmt(b.minutes), share(b.minutes), `${b.book?.name || 'No book'}, share of study time`, true)))) : null);
-    })) : empty('No subjects yet.', h('a', { class: 'btn primary', href: '#/subjects' }, 'Open Path'))));
+    })) : empty('No subjects yet.', h('a', { class: 'btn primary', href: '#/subjects' }, 'Open Subjects'))));
 
   const done = stats.completionBreakdown(state.topics, state.subjects, state.books);
   const doneText = (p) => (p.total ? `${p.completed} of ${p.total}, ${p.percent}%` : 'No topics');
@@ -1417,7 +1563,7 @@ function importData(input) {
     const { data } = backup;
     const count = (d) => [plural(d.subjects.length, 'subject'), plural(d.books.length, 'book'),
       plural(d.topics.length, 'topic or subtopic', 'topics and subtopics'), plural(d.sessions.length, 'session'),
-      plural(d.mcqs.length, 'MCQ entry', 'MCQ entries'), plural(d.mocks.length, 'mock test')].join(', ');
+      `${plural(d.subjects.reduce((n, x) => n + store.videosDone(x, d.videos), 0), 'video')} watched`, plural(d.mcqs.length, 'MCQ entry', 'MCQ entries'), plural(d.mocks.length, 'mock test')].join(', ');
     openDialog({
       title: 'Replace all data?',
       body: [
@@ -1468,7 +1614,7 @@ function dataView() {
 
 /* ================= Router ================= */
 
-const TABS = [['today', 'Today'], ['subjects', 'Path'], ['practice', 'Practice'], ['stats', 'Stats'], ['data', 'Data']];
+const TABS = [['today', 'Today'], ['subjects', 'Subjects'], ['stats', 'Stats'], ['practice', 'Practice'], ['data', 'Data']];
 const ROUTES = {
   today: ['today', todayView], sessions: ['today', sessionsView],
   subjects: ['subjects', subjectsView], subject: ['subjects', subjectView], book: ['subjects', bookView],
@@ -1505,7 +1651,16 @@ let litTicks = -1;
 function tick() {
   if (shownDay && shownDay !== today()) { render(); return; }
   const output = document.getElementById('elapsed');
-  if (!output || !state.meta.timer || isPaused()) return;
+  if (isPaused()) {
+    const text = document.getElementById('break-text');
+    if (text && text.textContent !== breakText()) {
+      text.textContent = breakText();
+      const drink = state.meta.timer.drink === 'coffee' ? 'coffee' : 'tea';
+      document.getElementById('cup').replaceChildren(drawing(cup(drink, cupLevel(), cupLevel() > 0.15), '0 0 100 100'));
+    }
+    return;
+  }
+  if (!output || !state.meta.timer) return;
   output.textContent = clockText(elapsedMs());
   const lit = Math.floor(elapsedMs() / 60000) % 60;
   if (lit !== litTicks) {
