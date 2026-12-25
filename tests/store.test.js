@@ -5,7 +5,7 @@ import { test, equal, throws, report } from './harness.js';
 import {
   applyStatus, buildBackup, nameError, parseBackup, parseTopicLines, SCHEMA_VERSION, searchTopics, sessionErrors, mcqErrors, mockErrors, syncVideoStage, videoNumbersError, videosDone, withStage, withStartVideos,
 } from '../js/store.js';
-import { AFFIRMATIONS, CHEERS, START_VIDEOS, STUDY_LINES, SUBJECTS, VIDEO_LINES, dailyMessage } from '../js/content.js';
+import { CHEERS, START_VIDEOS, STUDY_LINES, SUBJECTS, VIDEO_LINES, studyLine } from '../js/content.js';
 
 const DAY = '2026-12-22';
 const NOW = new Date(2026, 11, 22, 11, 0);
@@ -163,16 +163,12 @@ test('video numbers are checked', () => {
 
 /* Messages */
 test('daily messages: valid, no repeats, same all day, exam week differs', () => {
-  for (const list of [AFFIRMATIONS, STUDY_LINES, VIDEO_LINES, CHEERS, SUBJECTS]) equal(new Set(list).size, list.length);
+  for (const list of [STUDY_LINES, VIDEO_LINES, CHEERS, SUBJECTS]) equal(new Set(list).size, list.length);
   equal(SUBJECTS.length, 19);
-  equal(dailyMessage(20000), dailyMessage(20000));
-  equal(dailyMessage(20000).affirmation === dailyMessage(20001).affirmation, false);
-  equal(/Today is the day/.test(dailyMessage(20000, 0).study), true);
-  equal(dailyMessage(20000, 90), dailyMessage(20000));
-  const pairs = new Set(Array.from({ length: 365 }, (_, i) => JSON.stringify(dailyMessage(20000 + i))));
-  equal(pairs.size, 365, 'pairs in a year');
-  equal(VIDEO_LINES.includes(dailyMessage(20000, 90, true).study), true);
-  equal(/Today is the day/.test(dailyMessage(20000, 0, true).study), true);
+  equal(studyLine(20000), studyLine(20000));
+  equal(studyLine(20000) === studyLine(20001), false);
+  equal(/Today is the day/.test(studyLine(20000, 0)), true);
+  equal(VIDEO_LINES.includes(studyLine(20000, 90, true)), true);
 });
 
 report('store.js');

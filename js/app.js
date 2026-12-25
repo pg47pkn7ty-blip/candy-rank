@@ -2,10 +2,11 @@
 
 import * as store from './store.js';
 import * as stats from './stats.js';
-import { CHEERS, COFFEE_LINES, LEVEL_NAMES, TEA_LINES, dailyMessage } from './content.js';
+import { CHEERS, COFFEE_LINES, LEVEL_NAMES, START_DATE, TEA_LINES, studyLine } from './content.js';
 import { JAR_SIZE, cup, jar, sweet } from './sweets.js';
 import { PIECES, gemToken, jewel, pearlStrand, snowflake } from './jewels.js';
-import { CANDLES, DAY_LINES, SEASON_CHEERS, cake, cardDue, giftBox, greeting, lights, scene, seasonOf } from './season.js';
+import { greeting, scene, seasonOf, yearLine } from './season.js';
+import * as coach from './coach.js';
 import * as game from './game.js';
 
 const { state } = store;
@@ -13,7 +14,9 @@ const fmt = stats.formatMinutes;
 const LONG_TIMER_MINUTES = 12 * 60;
 const today = () => stats.toDateKey(new Date());
 const season = () => seasonOf(today());
-const cheers = () => [...CHEERS, ...(SEASON_CHEERS[season()] || [])];
+const care = () => coach.cleanCare(state.meta.care);
+const saveCare = (patch) => store.setMeta('care', { ...care(), ...patch });
+const dayNumber = () => stats.daysBetween('1970-01-01', today());
 
 /* ================= DOM helpers ================= */
 
@@ -64,7 +67,7 @@ const sweetOf = (subject, props = {}) => {
   const stage = stats.subjectStage(subject);
   const awake = done > 0 || stage > 0;
   const wears = stage > 0 ? 'crown' : subject.videosTotal && done * 2 >= subject.videosTotal ? 'bow' : '';
-  return drawing(sweet(Math.max(0, state.subjects.findIndex((x) => x.id === subject.id)), awake, wears, season() === 'birthday' ? 'christmas' : season()), '0 -10 100 110',
+  return drawing(sweet(Math.max(0, state.subjects.findIndex((x) => x.id === subject.id)), awake, wears, season() ? 'winter' : ''), '0 -10 100 110',
     { ...props, class: `sweet ${awake ? 'awake' : 'asleep'}` });
 };
 
@@ -494,7 +497,7 @@ function stopTimer() {
   }
   change(
     () => store.saveTimer(pick, parts),
-    parts.length > 1 ? `Saved ${fmt(minutes)} over ${parts.length} days` : `Saved ${fmt(minutes)}. ${any(cheers())}`,
+    parts.length > 1 ? `Saved ${fmt(minutes)} over ${parts.length} days` : `Saved ${fmt(minutes)}. ${any(CHEERS)}`,
     ({ record }) => (parts.length > 1 ? [] : [['Edit', () => openSessionForm(store.findSession(record.id))]]),
   );
 }
@@ -551,32 +554,21 @@ function todayView() {
   const day = today();
   const range = { from: day, to: day };
   const left = stats.daysLeft(state.meta.examDate, day);
-  const message = dailyMessage(stats.daysBetween('1970-01-01', day), left, !state.mcqs.length);
   const winter = season();
-  const words = DAY_LINES[day.slice(5)] || message;
   const headText = h('header', { class: 'head' },
     h('div', null, h('h1', null, winter ? greeting(day) : 'Today'), h('p', { class: 'muted' }, dateLabel(day))),
     h('div', { class: 'total' },
       h('strong', { id: 'today-total' }, fmt(stats.totalMinutes(state.sessions, range))),
       h('span', { class: 'small muted' }, 'studied today')));
-  const head = winter ? h('div', { class: 'scene' },
-    winter === 'winter' ? null : drawing(lights(), '0 0 360 26', { class: 'lights' }), headText,
-    winter === 'birthday' ? h('p', null, 'And a very Merry Christmas') : null,
-    drawing(scene(winter), '0 0 360 118'),
-    winter === 'birthday' ? h('button', { type: 'button', class: 'btn', 'data-key': 'card', onClick: openCard }, state.meta.giftOn ? 'Open the card again' : 'Open your birthday card') : null) : headText;
+  const head = winter ? h('div', { class: 'scene' }, headText, winter === 'newyear' ? h('p', null, yearLine(day)) : null, drawing(scene(winter), '0 0 360 118')) : headText;
   const countdown = h('button', { type: 'button', class: 'countdown', 'data-key': 'exam', onClick: editExamDate },
     left === null ? h('b', null, 'Set your INI-CET date')
       : left > 0 ? [h('b', null, plural(left, 'day')), h('span', null, `to INI-CET, ${dateLabel(state.meta.examDate, { weekday: false, year: true })}`)]
         : left === 0 ? h('b', null, 'INI-CET is today. All the best!')
           : h('b', null, 'Exam done. Tap to set your next date'));
-  const daily = h('section', { class: 'daily', 'aria-label': "Today's message" },
-    h('button', { type: 'button', class: 'mascot', 'aria-label': 'Get a cheer', onClick: (e) => cheer(e.currentTarget) },
-      drawing(sweet(stats.daysBetween('1970-01-01', day), true, '', winter), '0 -10 100 110', { class: 'sweet awake' })),
-    h('div', null, h('p', { class: 'affirmation' }, words.affirmation), h('p', { class: 'nudge' }, words.study)));
-
   const running = Boolean(state.meta.timer);
   if (!state.subjects.length && !running) {
-    return [head, installNotice(), backupNotice(true), countdown, daily, empty('No subjects yet. Add one to start logging.',
+    return [head, installNotice(), backupNotice(true), countdown, empty('No subjects yet. Add one to start logging.',
       h('button', { type: 'button', class: 'btn primary', onClick: addSubject }, 'Add subject'))];
   }
 
@@ -587,14 +579,12 @@ function todayView() {
     head,
     installNotice(),
     backupNotice(true),
-    countdown,
-    levelSection(),
-    daily,
-    videoSection(left),
-    treatSection(),
+    running ? null : topSections(left),
+    running ? null : countdown,
     h('section', { class: 'clock', 'aria-label': 'Timer' },
       picker.node,
       clockFace(running),
+      running && !isPaused() ? h('p', { id: 'five', class: 'five' }, fiveText()) : null,
       h('div', { class: 'btn-row' }, running
         ? [
           isPaused()
@@ -606,6 +596,11 @@ function todayView() {
           h('button', { type: 'button', class: 'btn quiet', onClick: confirmDiscard }, 'Discard'),
         ]
         : h('button', { type: 'button', class: 'btn', 'data-key': 'timer', onClick: () => change(store.startTimer) }, 'Start timer'))),
+    running ? videoSection(left) : null,
+    nextSection(),
+    treatSection(),
+    levelSection(),
+    morningSection(),
     h('section', { class: 'section' },
       h('h2', null, 'Log without the timer'),
       h('p', { class: 'small muted' }, 'One tap saves to your choice above.'),
@@ -626,74 +621,285 @@ function todayView() {
   ];
 }
 
-/* ================= Birthday card ================= */
+/* ================= Coach ================= */
 
-/** Candles, then the gift, then the pendant. The gift stays in the Jewellery box. */
-function openCard() {
-  let lit = CANDLES;
-  let step = 0; // 0 candles, 1 gift box, 2 pendant
-  const day = today();
-  const late = day.slice(5) !== '12-25';
-  const art = h('div', { class: 'card-art', 'aria-hidden': 'true' });
-  const words = h('p', { role: 'status' });
-  const button = h('button', { type: 'button', class: 'btn primary', 'data-key': 'card-next' });
-  const title = h('h2', { id: 'card-title' }, late ? 'Happy belated Birthday!' : 'Happy Birthday, gorgeous!');
-  const dialog = h('dialog', { class: 'birthday', 'aria-labelledby': 'card-title' }, drawing(lights(), '0 0 360 26', { class: 'lights' }), title, art, words, button,
-    h('button', { type: 'button', class: 'link', onClick: () => dialog.close() }, 'Close'));
-  const show = () => {
-    art.replaceChildren(step === 2 ? drawing(snowflake(), '0 0 100 100', { class: 'won' }) : drawing(step ? giftBox() : cake(lit), '0 0 220 190'));
-    if (step === 0) {
-      words.textContent = lit === CANDLES ? 'Christmas gave the world a star, and then it gave us you. Now close your eyes and make a wish.' : lit ? `${plural(lit, 'candle')} to go. Keep wishing!` : 'Wish sent, first class, by reindeer.';
-      button.textContent = lit ? 'Blow a candle' : 'What is in the box?';
-    } else if (step === 1) {
-      words.textContent = 'Something small and sparkly, just for you. No videos needed.';
-      button.textContent = 'Open your gift';
-    } else {
-      title.textContent = 'A snowflake pendant';
-      words.textContent = 'No two snowflakes are alike, and there is only one of you. It is in your Jewellery box, to keep.';
-      button.textContent = 'I love it';
-    }
-  };
-  button.addEventListener('click', async () => {
-    if (step === 0 && lit) {
-      lit -= 1;
-      if (!lit) sprinkle(60);
-    } else if (step < 2) {
-      step += 1;
-      if (step === 2) {
-        sprinkle(60);
-        if (!state.meta.giftOn) await remember('giftOn', day);
-      }
-    } else {
-      dialog.close();
-      return;
-    }
-    show();
-  });
-  dialog.addEventListener('close', () => {
-    dialog.remove();
-    document.body.classList.remove('locked');
-    render();
-  });
-  show();
-  document.body.append(dialog);
-  document.body.classList.add('locked');
-  dialog.showModal();
+const hourNow = () => new Date().getHours();
+const leftRows = () => state.subjects.map((subject) => ({ subject, left: subject.videosTotal ? Math.max(0, subject.videosTotal - doneOf(subject)) : 0 }));
+const videosToday = () => stats.videosIn(state.videos, { from: today(), to: today() });
+let reply = null; // { day, index, text } after an answer
+const LOOKS = ['Easy', 'Fine', 'Hmm', 'Scary', 'Very scary'];
+
+/** Facts only, from the records. */
+function facts() {
+  const plan = stats.videoPlan(videoRows(), null);
+  const week = coach.thisWeek(today());
+  const weekVideos = stats.videosIn(state.videos, week);
+  const won = state.subjects.filter((x) => x.firstRead).length;
+  return [`${plural(plan.watched, 'video')} watched`, won ? `${plural(won, 'subject')} finished` : '', weekVideos ? `${plural(weekVideos, 'video')} this week` : '',
+    stats.totalMinutes(state.sessions) ? `${fmt(stats.totalMinutes(state.sessions))} studied` : ''].filter(Boolean).join(', ') + '.';
 }
 
-/** Opens by itself once a year, never over a running timer or another dialog. */
-function offerCard() {
+/** The timer, with a promise that five minutes are enough. */
+async function startFive(subjectId = null) {
+  if (subjectId) await remember('pick', { subjectId, bookId: null, topicId: null });
+  if (!state.meta.timer) await change(store.startTimer);
+  location.hash = '#/today';
+  window.scrollTo(0, 0);
+}
+function fiveText() {
+  const done = Math.floor(elapsedMs() / 60000);
+  if (done < 5) return `Only five minutes. ${plural(5 - done, 'minute')} to go, then you choose.`;
+  if (done < 10) return 'Five minutes done. The hard part is behind you. Stop, or stay for the rest of the video.';
+  return 'You stayed. Finish the video, then count it below.';
+}
+
+const fiveButton = (label = 'Start with 5 minutes', subjectId = null) => h('button', { type: 'button', class: 'btn primary', 'data-key': 'five', onClick: () => startFive(subjectId) }, label);
+
+/** Progress first. A card that needs an answer now (morning, target met, bedtime) goes above it. */
+function topSections(left) {
+  const card = coachSection();
+  return card && ['wake', 'credit', 'plan', 'sleep'].some((kind) => card.classList.contains(kind)) ? [card, videoSection(left)] : [videoSection(left), card];
+}
+
+function coachSection() {
   const day = today();
-  if (!cardDue(day, state.meta.cardYear) || state.meta.timer || document.querySelector('dialog[open]')) return;
-  remember('cardYear', Number(day.slice(0, 4)));
-  openCard();
+  const now = care();
+  const hour = hourNow();
+  const done = videosToday();
+  const left = leftRows().reduce((sum, r) => sum + r.left, 0);
+  if (!left && stats.videoPlan(videoRows(), null).known) return null;
+  const night = hour < 4;
+  const planDay = night ? day : stats.addDays(day, 1);
+  const kind = coach.cardFor({ hour, running: false, wake: now.wake, wokeToday: Boolean(now.wake?.log[day]), done, goal: now.goal, credited: now.credited === day, planned: now.plan?.day === planDay });
+  const seed = dayNumber();
+  const planned = now.plan?.day === day && !night ? store.findSubject(now.plan.subjectId) : null;
+  const planText = planned && !done ? h('p', { class: 'plan-line' }, `Your plan from last night: ${now.plan.cue.replace(/^(After|When) I/, (m) => m.toLowerCase().replace(' i', ' I')).replace(/^After/, 'after')}, ${planned.name}.`) : null;
+  const box = (title, ...rest) => h('section', { class: `coach ${kind}`, 'aria-label': 'Coach' },
+    h('button', { type: 'button', class: 'mascot', 'aria-label': 'Get a cheer', onClick: (e) => cheer(e.currentTarget) }, drawing(sweet(seed, true, '', season() ? 'winter' : ''), '0 -10 100 110', { class: 'sweet awake' })),
+    h('h2', null, title), h('div', { class: 'coach-body' }, rest));
+
+  if (kind === 'wake') {
+    return box('Good morning. Are you up?', planText, h('p', null, `Planned: ${now.wake.now}. Tap when both feet are on the floor.`),
+      h('button', { type: 'button', class: 'btn primary', 'data-key': 'awake', onClick: wakeUp }, 'I am up'));
+  }
+  if (kind === 'credit') {
+    return box(`${plural(done, 'video')}. Target met.`, h('p', null, coach.fill(coach.pick(coach.CREDIT_LINES, seed), { done })), winForm(coach.pick(coach.WIN_PROMPTS, seed), true));
+  }
+  if (kind === 'plan') return box('Decide tomorrow now, then sleep', h('p', null, 'A decided morning starts by itself. One line is enough.'), planForm(planDay));
+  if (kind === 'sleep') {
+    const subject = store.findSubject(now.plan.subjectId);
+    return box('Good night', h('p', null, `${now.plan.cue}, I open ${subject?.name || 'the first video'}.`), h('p', null, coach.pick(coach.SLEEP_LINES, seed)));
+  }
+  if (kind === 'extra') return box('Anything more is a bonus', h('p', null, coach.pick(coach.PUSH.done, seed)), fiveButton('One extra: 5 minutes'));
+
+  if (reply?.day === day) {
+    const [, action] = coach.ANSWERS[reply.index];
+    const quiet = leftRows().filter((r) => r.left && !doneOf(r.subject)).sort((a, b) => a.left - b.left)[0]?.subject;
+    return box(coach.ANSWERS[reply.index][0], h('p', null, reply.text),
+      action === 'new' && quiet ? h('a', { class: 'btn primary', 'data-key': 'first-look', href: `#/subject/${quiet.id}` }, `Take a first look at ${quiet.name}`)
+        : action === 'proof' ? [h('p', { class: 'small' }, 'If this feeling stays most days, tell someone you trust, or a doctor. That is care, not weakness.'), h('div', { class: 'btn-row' }, fiveButton(), h('a', { class: 'btn', href: '#/jewels' }, 'Read my wins'))]
+          : action === 'plan' ? h('div', { class: 'btn-row' }, fiveButton(), h('a', { class: 'btn', href: '#/stats' }, 'See my forecast')) : fiveButton(),
+      h('button', { type: 'button', class: 'link', 'data-key': 'other', onClick: () => { reply = null; render(); } }, 'Something else'));
+  }
+  return box(coach.pick(coach.QUESTIONS, seed), planText, planned && !done ? fiveButton(`Open ${planned.name}: 5 minutes`, planned.id) : null,
+    h('div', { class: 'answers' }, coach.ANSWERS.map(([label, , replies], index) => h('button', { type: 'button', class: 'btn', 'data-key': `answer-${index}`,
+      onClick: () => { reply = { day, index, text: coach.fill(any(replies), { facts: facts() }) }; render(); } }, label))));
+}
+
+/** A win in your own words. credit: also closes today's target card. */
+function winForm(prompt, credit = false) {
+  const input = h('input', { type: 'text', maxlength: coach.MAX_WIN_LENGTH, 'aria-label': prompt, placeholder: 'One line is enough', autocomplete: 'off' });
+  const save = async (event) => {
+    event.preventDefault();
+    const text = input.value.trim();
+    if (!text && !credit) { input.focus(); return; }
+    const done = videosToday();
+    const wins = [...care().wins, ...(credit ? [{ date: today(), text: `Met the target: ${plural(done, 'video')}`, auto: true }] : []), ...(text ? [{ date: today(), text, auto: false }] : [])];
+    if (await change(() => saveCare({ wins, ...(credit ? { credited: today() } : {}) }), credit ? 'Saved under Wins. It is yours.' : 'Win saved')) sprinkle(40);
+  };
+  return h('form', { class: 'win-form', novalidate: true, onSubmit: save }, h('label', null, prompt, input), h('button', { type: 'submit', class: 'btn primary', 'data-key': 'save-win' }, credit ? 'I take the credit' : 'Save this win'));
+}
+
+function planForm(day) {
+  const open = leftRows().filter((r) => r.left).sort((a, b) => a.left - b.left).map((r) => [r.subject.id, r.subject.name]);
+  const cue = select(coach.CUES.map((c) => [c, c]), coach.CUES[0]);
+  const subject = select(open.length ? open : state.subjects.map((x) => [x.id, x.name]), currentPick().subjectId || open[0]?.[0] || '');
+  return h('form', { novalidate: true, onSubmit: (event) => { event.preventDefault(); change(() => saveCare({ plan: { day, cue: cue.value, subjectId: subject.value } }), 'Plan set. Tomorrow has a first step.'); } },
+    field('When', cue), field('I will open', subject), h('button', { type: 'submit', class: 'btn primary', 'data-key': 'save-plan' }, 'That is my plan'));
+}
+
+/* ================= Mornings ================= */
+
+async function wakeUp() {
+  const now = care();
+  const result = coach.logWake(now.wake, today(), stats.toTimeKey(new Date()));
+  const late = result.late > coach.WAKE_SLACK;
+  const text = late ? coach.fill(any(coach.LATE_LINES), { late: result.late }) : any(coach.EARLY_LINES);
+  await change(() => saveCare({ wake: result.wake }), result.moved ? `Three on-time mornings. New target: ${result.wake.now}.` : text);
+}
+
+function editMornings() {
+  const { wake } = care();
+  const usual = h('input', { type: 'time', value: wake?.now || '' });
+  const aim = h('input', { type: 'time', value: wake?.aim || '' });
+  const first = field('Wake-up time now', usual, 'Your real one, not the dream one.');
+  const second = field('Time to reach', aim, 'The target moves 15 minutes earlier after three on-time mornings.');
+  openDialog({ title: 'My mornings', body: [first, second, h('p', { class: 'small muted' }, 'This app cannot ring when it is closed. Set the same time in the phone\'s own alarm, and keep the phone away from the bed.')], submitLabel: 'Save mornings',
+    submit: () => {
+      first.showError(usual.value ? '' : 'Enter a time.');
+      second.showError(!aim.value ? 'Enter a time.' : usual.value && aim.value > usual.value ? 'This cannot be later than the time now.' : '');
+      if (!usual.value || !aim.value || aim.value > usual.value) return false;
+      return change(() => saveCare({ wake: { now: usual.value, aim: aim.value, since: today(), log: wake?.log || {} } }), 'Mornings saved');
+    } });
+}
+
+function morningSection() {
+  const { wake } = care();
+  const button = h('button', { type: 'button', class: 'btn', 'data-key': 'mornings', onClick: editMornings }, wake ? 'Change times' : 'Set my mornings');
+  if (!wake) return h('section', { class: 'section' }, h('h2', null, 'Mornings'), h('p', null, 'Wake up a little earlier, 15 minutes at a time. No heroics.'), h('div', { class: 'btn-row' }, button));
+  const days = Array.from({ length: 7 }, (_, i) => stats.addDays(today(), i - 6));
+  return h('section', { class: 'section mornings' }, h('h2', null, 'Mornings'),
+    h('p', null, h('b', null, `Up at ${wake.now}`), `, so lights out by ${coach.lightsOut(wake.now)}.`),
+    h('p', { class: 'small muted' }, wake.now > wake.aim ? `On the way to ${wake.aim}. Three on-time mornings move it 15 minutes earlier. Open the curtains as soon as you are up.` : 'You are at your target. Keep it on Sundays too.'),
+    h('ol', { class: 'week' }, days.map((d) => h('li', { class: wake.log[d] ? 'hit' : null }, h('span', null, new Intl.DateTimeFormat('en-GB', { weekday: 'narrow' }).format(new Date(`${d}T12:00:00`))), h('b', null, wake.log[d] || '-')))),
+    h('div', { class: 'btn-row' }, button));
+}
+
+/* ================= Plan and forecast ================= */
+
+const shortDate = (key) => dateLabel(key, { weekday: false });
+const forecastNow = () => coach.forecast({ videos: state.videos, left: leftRows().reduce((sum, r) => sum + r.left, 0), today: today(), start: START_DATE });
+
+/** One or two plain sentences for a forecast. */
+function forecastText(f) {
+  if (f.state === 'done') return ['All videos are finished.'];
+  if (f.state === 'still') return ['No videos were counted in the last days, so there is no end date yet. One video today brings it back.'];
+  if (f.state !== 'ready') return [`Your forecast needs ${coach.MIN_DAYS} full days of counting. ${plural(coach.MIN_DAYS - f.days, 'day')} to go.`];
+  return [`At your real pace, ${f.rate.toFixed(1)} a day, the videos end around ${shortDate(f.end)}.`, f.early === f.late ? '' : `Likely between ${shortDate(f.early)} and ${shortDate(f.late)}, if nothing changes.`];
+}
+
+/** What to do about it: the comparison that makes one more video worth it. */
+function advice(f, left) {
+  const { goal } = care();
+  const end = coach.planEnd(left, goal, videosToday(), today());
+  const exam = state.meta.examDate;
+  if (exam && end >= exam) return `At ${goal} a day the videos end ${shortDate(end)}, after the exam. Raise the target.`;
+  if (f.state === 'ready' && f.rate < goal - 0.25) {
+    const saved = stats.daysBetween(end, f.end);
+    if (saved > 0) return `Keep the target of ${goal} and you finish ${shortDate(end)}, ${plural(saved, 'day')} sooner. The gap is ${(goal - f.rate).toFixed(1)} a day.`;
+  }
+  const up = f.state === 'ready' ? coach.nextGoal(f.rate, goal) : goal;
+  if (up > goal) return `You are beating your target. Move it to ${up} a day and finish ${shortDate(coach.planEnd(left, up, videosToday(), today()))}.`;
+  if (goal >= 6) return `At ${goal} a day you finish ${shortDate(end)}. Protect your sleep and keep going.`;
+  const sooner = coach.planEnd(left, goal + 1, videosToday(), today());
+  return `One more a day would end them ${plural(stats.daysBetween(sooner, end), 'day')} sooner, on ${shortDate(sooner)}.`;
+}
+
+function editGoal() {
+  const left = leftRows().reduce((sum, r) => sum + r.left, 0);
+  const now = care().goal;
+  const inputs = coach.GOALS.map((g) => h('input', { type: 'radio', name: 'goal', value: String(g), checked: g === now }));
+  openDialog({ title: 'Videos a day', body: [h('p', null, 'Choose a number you can also do on a bad day. You can always do more.'),
+    h('div', { class: 'goals' }, coach.GOALS.map((g, i) => h('label', null, inputs[i], h('b', null, String(g)), h('span', null, left ? `ends ${dateLabel(coach.planEnd(left, g, videosToday(), today()), { weekday: false, year: true })}` : ''))))],
+  submitLabel: 'Set target', submit: () => change(() => saveCare({ goal: Number(inputs.find((x) => x.checked).value) }), 'Target set') });
+}
+
+/** Three subjects nearest to the finish. */
+function nextSection() {
+  const rows = leftRows().filter((r) => r.left).sort((a, b) => a.left - b.left).slice(0, 3);
+  if (!rows.length) return null;
+  return h('section', { class: 'section' }, h('h2', null, 'Finish these next'), h('p', { class: 'small muted' }, 'Closest to the finish. Each one wins a jewel.'),
+    h('ul', { class: 'list next' }, rows.map(({ subject, left }) => h('li', null,
+      h('a', { href: `#/subject/${subject.id}` }, sweetOf(subject), h('span', null, h('b', null, subject.name), h('span', { class: 'small muted' }, `${plural(left, 'video')} left, wins ${pieceOf(subject).name}`))),
+      h('button', { type: 'button', class: 'btn', 'data-key': `next-${subject.id}`, 'aria-label': `Add one ${subject.name} video`, onClick: () => addVideo(subject.id, 1) }, '+1')))),
+    h('p', { class: 'small muted tip' }, `Study tip: ${studyLine(dayNumber(), stats.daysLeft(state.meta.examDate, today()), !state.mcqs.length)}`));
+}
+
+/** Videos left: solid line for the past, dashed for the forecast, a mark for the exam. */
+function forecastSection() {
+  const plan = stats.videoPlan(videoRows(), null);
+  if (!plan.known) return null;
+  const day = today();
+  const f = forecastNow();
+  const { goal } = care();
+  const count = goal * 7;
+  const list = coach.weekPlan(leftRows(), count);
+  const hours = coach.bestHours(state.sessions);
+  const from = [state.videos.map((v) => v.date).sort()[0] || START_DATE, START_DATE].sort()[0];
+  const counts = coach.dailyVideos(state.videos, from, day);
+  const goalEnd = coach.planEnd(plan.left, goal, videosToday(), day);
+  const last = [goalEnd, f.state === 'ready' ? f.end : goalEnd].sort()[1];
+  const span = Math.max(1, stats.daysBetween(from, last));
+  const x = (d) => 34 + (Math.min(span, stats.daysBetween(from, d)) / span) * 286;
+  const y = (n) => 14 + (1 - n / plan.total) * 120;
+  let left = plan.left + counts.reduce((a, b) => a + b, 0);
+  const points = [[from, left], ...counts.map((c, i) => [stats.addDays(from, i), left -= c])];
+  const text = (tx, ty, value, anchor = 'start') => s('text', { x: tx, y: ty, 'text-anchor': anchor }, value);
+  const weeks = [3, 2, 1, 0].map((n) => { const a = stats.addDays(stats.weekStart(day), -7 * n); return [a, stats.videosIn(state.videos, { from: a, to: stats.addDays(a, 6) })]; }).filter(([a]) => stats.addDays(a, 6) >= from);
+  return h('section', { class: 'section forecast' }, h('h2', null, 'When will the videos end?'),
+    h('p', { class: 'big' }, f.state === 'ready' ? `Around ${dateLabel(f.end, { weekday: false, year: true })}` : f.state === 'done' ? 'Finished!' : 'Still learning your pace'),
+    forecastText(f).filter(Boolean).map((line) => h('p', null, line)),
+    plan.left ? h('p', { class: 'small muted' }, 'It learns from the videos you count here. A day with no count is read as zero, so count each video on its day.') : null,
+    plan.left ? h('p', { class: 'advice' }, advice(f, plan.left)) : null,
+    h('div', { class: 'chart' }, h('div', { class: 'keys small' }, h('span', { class: 'k-real' }, 'Videos left'), f.state === 'ready' ? h('span', { class: 'k-pace' }, 'Your pace') : null, plan.left ? h('span', { class: 'k-goal' }, `${goal} a day`) : null),
+      s('svg', { viewBox: '0 0 330 158', role: 'img', 'aria-label': `Videos left: ${plan.left} of ${plan.total}. With ${goal} a day they end ${shortDate(goalEnd)}.${f.state === 'ready' ? ` At the present pace they end ${shortDate(f.end)}.` : ''}` },
+        [0, 0.5, 1].map((k) => s('line', { class: 'grid', x1: 34, x2: 320, y1: y(plan.total * k), y2: y(plan.total * k) })), [0, 0.5, 1].map((k) => text(28, y(plan.total * k) + 4, String(Math.round(plan.total * k)), 'end')),
+        plan.left ? s('path', { class: 'goal-line', d: `M${x(day)} ${y(plan.left)}L${x(goalEnd)} ${y(0)}` }) : null,
+        f.state === 'ready' ? s('path', { class: 'pace-line', d: `M${x(day)} ${y(plan.left)}L${x(f.end)} ${y(0)}` }) : null,
+        s('path', { class: 'real-line', d: points.map(([d, n], i) => `${i ? 'L' : 'M'}${x(d).toFixed(1)} ${y(n).toFixed(1)}`).join('') }), s('circle', { class: 'now', cx: x(day), cy: y(plan.left), r: 5 }),
+        text(34, 154, shortDate(from)), text(320, 154, shortDate(last), 'end'))),
+    list.length ? [h('h3', { class: 'sub' }, `Next 7 days: ${plural(Math.min(count, plan.left), 'video')}`),
+      h('ul', { class: 'list' }, list.map((r) => h('li', { class: 'week-row' }, h('span', null, r.subject.name), h('b', null, `${plural(r.take, 'video')}${r.finishes ? ', finishes it' : ''}`)))),
+      h('p', { class: 'small muted' }, 'A suggestion, nearest finish first. Any order is fine.')] : null,
+    weeks.length > 1 ? [h('h3', { class: 'sub' }, 'Week by week'), h('ul', { class: 'list' }, weeks.map(([a, n]) => h('li', { class: 'week-row' }, h('span', null, `Week of ${shortDate(a)}`), h('b', null, plural(n, 'video')))))] : null,
+    hours ? h('p', null, `Most of your timed study starts between ${hours.from} and ${hours.to}. Put the hardest video there.`) : null);
+}
+
+/* ================= First look at a new subject ================= */
+
+function firstLook(subject) {
+  const { brave } = care();
+  const mine = brave[subject.id];
+  const done = doneOf(subject);
+  const save = (patch, message = null) => change(() => saveCare({ brave: { ...care().brave, [subject.id]: { before: null, after: null, step: 0, ...mine, ...patch } } }), message);
+  const rate = (name, value, onPick) => h('div', { class: 'looks', role: 'group', 'aria-label': name }, LOOKS.map((label, i) => h('button', { type: 'button', 'aria-pressed': String(value === i + 1), 'data-key': `look-${i + 1}`, onClick: () => onPick(i + 1) }, label)));
+  if (!done && !subject.firstRead) {
+    return h('section', { class: 'coach first-look' }, h('h2', null, 'First look, three small steps'), h('p', null, 'How does this subject look from outside?'), rate('How it looks', mine?.before, (n) => save({ before: n })),
+      mine?.before ? h('ol', { class: 'steps-list' }, coach.FIRST_LOOK.map((text, i) => h('li', null, h('button', { type: 'button', 'aria-pressed': String(mine.step > i), 'data-key': `step-${i}`,
+        onClick: () => (i === 2 && mine.step <= 2 ? addVideo(subject.id, 1) : save({ step: mine.step > i ? i : i + 1 })) }, text)))) : null);
+  }
+  if (mine && !mine.after) {
+    return h('section', { class: 'coach first-look' }, h('h2', null, 'You did the scary thing'), h('p', null, `Before: ${LOOKS[mine.before - 1].toLowerCase()}. How was it really?`), rate('How it was', null, async (n) => {
+      const line = n < mine.before ? 'It looked worse than it was. Remember that next time.' : n === mine.before ? 'It was as hard as it looked, and you still did it.' : 'It was harder than it looked, and you still did it. That is courage.';
+      const wins = [...care().wins, { date: today(), text: `Started ${subject.name}, which looked ${LOOKS[mine.before - 1].toLowerCase()}`, auto: true }];
+      if (await change(() => saveCare({ wins, brave: { ...care().brave, [subject.id]: { ...mine, after: n } } }), line)) sprinkle(40);
+    }));
+  }
+  return null;
+}
+
+/* ================= Wins ================= */
+
+function winsSection() {
+  const now = care();
+  const plan = stats.videoPlan(videoRows(), null);
+  const week = coach.thisWeek(today());
+  const shown = stats.activeDays(state.sessions, otherDays()).filter((d) => d >= week.from && d <= week.to).length;
+  const brave = coach.braveCount(now.brave);
+  const card = (value, label) => h('li', null, h('b', null, value), h('span', { class: 'small' }, label));
+  return [h('section', { class: 'proof' }, h('h2', null, 'The record'), h('p', { class: 'small' }, 'Not opinions. You did all of this.'),
+    h('ul', null, card(String(plan.watched), 'videos watched'), card(String(state.subjects.filter((x) => x.firstRead).length), 'subjects finished'), card(String(stats.videosIn(state.videos, week)), 'videos this week'), card(`${shown} of ${stats.daysBetween(week.from, week.to) + 1}`, 'days shown up this week')),
+    brave.rated ? h('p', null, `${brave.easier} of ${plural(brave.rated, 'new subject')} turned out easier than they looked.`) : null),
+  h('section', { class: 'section' }, h('h2', null, 'My wins'), winForm(coach.pick(coach.WIN_PROMPTS, dayNumber())),
+    now.wins.length ? h('ul', { class: 'list wins' }, now.wins.map((win, index) => ({ win, index })).reverse().slice(0, 40).map(({ win, index }) => h('li', null, h('span', null, h('b', null, win.text), h('span', { class: 'small muted' }, dateLabel(win.date))),
+      h('button', { type: 'button', class: 'remove', 'aria-label': `Delete win: ${win.text}`, onClick: () => change(() => saveCare({ wins: care().wins.filter((_, i) => i !== index) }), 'Win deleted') }, icon('close'))))) : h('p', { class: 'small muted' }, 'Small ones belong here too. Especially small ones.'))];
 }
 
 const otherDays = () => [...state.videos, ...state.mcqs, ...state.mocks].map((x) => x.date);
 
 /** The sweet wiggles and says something kind. */
 function cheer(button) {
-  toast(any(cheers()));
+  toast(any(CHEERS));
   button.classList.remove('wiggle');
   void button.offsetWidth; // restart the animation
   button.classList.add('wiggle');
@@ -702,15 +908,18 @@ function cheer(button) {
 const videoRows = () => state.subjects.map((x) => ({ total: x.videosTotal, done: doneOf(x) }));
 
 async function addVideo(subjectId, step) {
+  reply = null; // a video was counted: ask afresh
   const before = store.findSubject(subjectId);
   const wasAsleep = !doneOf(before) && !before.firstRead;
   const ok = await change(() => store.countVideo(subjectId, step, today()), () => {
     const now = store.findSubject(subjectId);
     if (step < 0) return 'One video taken back';
     if (now.firstRead && !before.firstRead) return `${now.name} finished! You won: ${pieceOf(now).name}.`;
-    return wasAsleep ? `${now.name} woke up! ${any(cheers())}` : any(cheers());
+    if (videosToday() === care().goal) return `Target met: ${plural(care().goal, 'video')}. Take the credit.`;
+    return wasAsleep ? `${now.name} woke up! ${any(coach.VIDEO_CHEERS)}` : any(coach.VIDEO_CHEERS);
   });
   const now = store.findSubject(subjectId);
+  if (ok && step > 0 && videosToday() === care().goal && (!location.hash || location.hash === '#/today')) window.scrollTo(0, 0);
   if (ok && step > 0) sprinkle(now.firstRead && !before.firstRead ? 60 : 16);
 }
 
@@ -761,14 +970,16 @@ function jewelsView() {
   const won = state.subjects.filter((x) => x.firstRead);
   const order = [...state.subjects].sort((a, b) => Boolean(b.firstRead) - Boolean(a.firstRead));
   return [
-    h('header', { class: 'head' }, h('h1', null, 'Jewellery box'),
+    h('header', { class: 'head' }, h('h1', null, 'Wins')),
+    winsSection(),
+    h('div', { class: 'head section' }, h('h2', null, 'Jewellery box'),
       h('div', { class: 'total' }, h('strong', null, `${won.length} of ${state.subjects.length}`), h('span', { class: 'small muted' }, 'pieces won'))),
     strand.total ? h('section', { class: 'velvet' },
       drawing(pearlStrand(strand.filled, strand.total), '0 0 300 110', {}, `${strand.filled} of ${strand.total} pearls`),
       h('p', null, h('b', null, `${strand.filled} of ${strand.total} pearls strung`)),
       h('p', { class: 'small' }, strand.filled < strand.total ? `Every 5 videos add a pearl. ${plural(Math.min(plan.left, 5 - (plan.done % 5)), 'video')} to the next one.` : 'The necklace is complete!')) : null,
     state.meta.giftOn ? h('section', { class: 'velvet present' }, drawing(snowflake(), '0 0 100 100'),
-      h('div', null, h('b', null, 'Snowflake pendant'), h('p', { class: 'small' }, `Your birthday gift, ${dateLabel(state.meta.giftOn, { weekday: false, year: true })}`))) : null,
+      h('div', null, h('b', null, 'Snowflake pendant'), h('p', { class: 'small' }, `A gift, ${dateLabel(state.meta.giftOn, { weekday: false, year: true })}`))) : null,
     state.subjects.length ? h('ul', { class: 'cards box' }, order.map((subject) => {
       const left = subject.videosTotal ? Math.max(0, subject.videosTotal - doneOf(subject)) : null;
       return h('li', { class: `card c${jewelIndex(subject) % 6}${subject.firstRead ? '' : ' locked'}` },
@@ -895,22 +1106,33 @@ function playView() {
     board, h('p', { class: 'small muted' }, 'Swipe a sweet, or tap it and then its neighbour.')];
 }
 
-/** Overall video progress and one tap for the subject chosen in the timer. */
+/** The big picture: a ring, today's target and the end date. */
 function videoSection(left) {
   const plan = stats.videoPlan(videoRows(), left);
-  const todayCount = stats.videosIn(state.videos, { from: today(), to: today() });
+  const day = today();
+  const done = videosToday();
+  const { goal } = care();
   const subject = store.findSubject(currentPick().subjectId);
   const full = subject?.videosTotal && doneOf(subject) >= subject.videosTotal;
-  return h('section', { class: 'videos' },
-    h('div', { class: 'section-head' }, h('h2', null, 'Revision videos'), h('span', { class: 'muted' }, `${todayCount} today`)),
-    plan.known ? [progressBar(plan.percent, 'Videos watched'),
-      h('p', null, plan.left ? `${plan.done} of ${plan.total} watched. ${plan.left} to go.` : `All ${plan.total} watched. Amazing!`),
-      plan.perDay ? h('p', { class: 'small muted' }, `About ${plural(plan.perDay, 'video')} a day finishes them by the exam. Finish sooner to leave time for revision.`) : null,
-      plan.known < state.subjects.length ? h('p', { class: 'small muted' }, `Numbers added for ${plan.known} of ${plural(state.subjects.length, 'subject')}.`) : null]
-      : h('p', null, 'Tell me how many World of Revision videos are done and pending. Then watch the bar grow.'),
-    h('div', { class: 'btn-row' },
-      subject && !full ? h('button', { type: 'button', class: 'btn primary', 'data-key': 'plus-video', onClick: () => addVideo(subject.id, 1) }, `+1 ${subject.name} video`) : null,
-      h('button', { type: 'button', class: 'btn', 'data-key': 'numbers', onClick: () => openVideoNumbers() }, plan.known ? 'Edit numbers' : 'Add my videos')));
+  const numbers = h('button', { type: 'button', class: 'btn', 'data-key': 'numbers', onClick: () => openVideoNumbers() }, plan.known ? 'Edit numbers' : 'Add my videos');
+  if (!plan.known) return h('section', { class: 'videos' }, h('h2', null, 'Revision videos'), h('p', null, 'Tell me how many World of Revision videos are done and pending. Then watch the ring fill.'), h('div', { class: 'btn-row' }, numbers));
+  const f = forecastNow();
+  const round = 2 * Math.PI * 52;
+  const firstDay = [START_DATE, ...state.videos.map((v) => v.date)].sort()[0];
+  const days = Array.from({ length: 7 }, (_, i) => stats.addDays(day, i - 6));
+  return h('section', { class: 'videos hero', 'aria-label': 'Revision videos' },
+    h('div', { class: 'ring-row' },
+      h('div', { class: 'ring' }, s('svg', { viewBox: '0 0 128 128', role: 'img', 'aria-label': `${plan.percent}% of the videos watched` },
+        s('circle', { class: 'track', cx: 64, cy: 64, r: 52 }), s('circle', { class: 'value', cx: 64, cy: 64, r: 52, 'stroke-dasharray': `${(round * plan.done) / plan.total} ${round}`, transform: 'rotate(-90 64 64)' })), h('b', null, `${plan.percent}%`)),
+      h('div', null, h('p', { class: 'big' }, plan.left ? `${plan.left} to go` : 'All done!'), h('p', { class: 'small muted' }, `${plan.done} of ${plan.total} watched`),
+        plan.left ? h('p', null, `${goal} a day ends them `, h('b', null, shortDate(coach.planEnd(plan.left, goal, done, day)))) : h('p', null, 'Now revise and practise.'))),
+    plan.left ? [h('div', { class: 'today-row' }, h('b', null, `Today: ${done} of ${goal}`), h('span', { class: 'dots', 'aria-hidden': 'true' }, Array.from({ length: Math.max(goal, Math.min(done, 8)) }, (_, i) => h('i', { class: i < done ? 'on' : null })))),
+      h('p', { class: 'push' }, coach.pushLine({ hour: hourNow(), done, goal, seed: dayNumber() })),
+      h('div', { class: 'btn-row' }, subject && !full ? h('button', { type: 'button', class: 'btn primary', 'data-key': 'plus-video', onClick: () => addVideo(subject.id, 1) }, `+1 ${subject.name} video`) : null,
+        h('button', { type: 'button', class: 'btn', 'data-key': 'goal', onClick: editGoal }, 'Change target'))] : null,
+    h('ol', { class: 'week', 'aria-label': 'Videos in the last 7 days' }, days.map((d) => { const n = stats.videosIn(state.videos, { from: d, to: d }); return h('li', { class: n >= goal ? 'hit' : n ? 'some' : null }, h('span', null, new Intl.DateTimeFormat('en-GB', { weekday: 'narrow' }).format(new Date(`${d}T12:00:00`))), h('b', null, d < firstDay ? '-' : String(n))); })),
+    h('p', { class: 'small muted' }, forecastText(f)[0]),
+    h('div', { class: 'links' }, h('a', { class: 'link', href: '#/stats' }, 'See the plan'), h('button', { type: 'button', class: 'link', 'data-key': 'numbers', onClick: () => openVideoNumbers() }, 'Edit numbers')));
 }
 
 /** Total and watched numbers, for one subject or all of them. */
@@ -1185,13 +1407,14 @@ function subjectView(id) {
   const setStage = async (next) => {
     const up = next > stage;
     const ok = await change(() => store.setStage(id, next, today()),
-      !up ? `Back to: ${STAGE_NAMES[next].toLowerCase()}` : stage === 0 ? `${subject.name} finished! You won: ${pieceOf(subject).name}.` : `${STAGE_NAMES[next]} done. ${any(cheers())}`);
+      !up ? `Back to: ${STAGE_NAMES[next].toLowerCase()}` : stage === 0 ? `${subject.name} finished! You won: ${pieceOf(subject).name}.` : `${STAGE_NAMES[next]} done. ${any(CHEERS)}`);
     if (ok && up) sprinkle(60);
   };
   return [
     h('a', { class: 'back', href: '#/subjects' }, icon('back'), 'Subjects'),
     h('header', { class: 'head' }, h('h1', null, subject.name),
       h('button', { type: 'button', class: 'btn', onClick: () => editSubject(subject) }, 'Edit')),
+    firstLook(subject),
     h('section', { class: 'stage', 'aria-label': 'Videos and revisions' },
       h('button', { type: 'button', class: 'mascot', 'aria-label': `Get a cheer from ${subject.name}`, onClick: (e) => cheer(e.currentTarget) }, sweetOf(subject)),
       h('p', { class: 'big' }, subject.videosTotal ? `${watched} of ${subject.videosTotal}` : String(watched)),
@@ -1523,7 +1746,7 @@ let mcqLimit = 10;
 function modulesSection() {
   const { done, total } = state.meta.modules || { done: 0, total: 0 };
   if (!total) return null;
-  const step = (by) => change(() => store.setMeta('modules', { total, done: Math.min(total, Math.max(0, done + by)) }), by > 0 ? any(cheers()) : 'One module taken back');
+  const step = (by) => change(() => store.setMeta('modules', { total, done: Math.min(total, Math.max(0, done + by)) }), by > 0 ? any(CHEERS) : 'One module taken back');
   return h('section', { class: 'section' }, h('h2', null, 'MCQ Discussions'),
     h('p', null, `${done} of ${total} modules done`), progressBar((done / total) * 100, 'MCQ Discussion modules'),
     h('div', { class: 'btn-row count' },
@@ -1687,6 +1910,8 @@ function statsView() {
 
   const parts = [
     h('header', { class: 'head' }, h('h1', null, 'Statistics')),
+    forecastSection(),
+    h('h2', { class: 'section' }, 'Study hours'),
     segmented([['7', '7 days'], ['30', '30 days'], ['all', 'All time'], ['custom', 'Custom']], view.preset,
       (v) => { view.preset = v; }, 'Date range'),
   ];
@@ -1870,7 +2095,7 @@ function dataView() {
 
 /* ================= Router ================= */
 
-const TABS = [['today', 'Today'], ['subjects', 'Subjects'], ['jewels', 'Jewels'], ['stats', 'Stats'], ['practice', 'Practice'], ['data', 'Data']];
+const TABS = [['today', 'Today'], ['subjects', 'Subjects'], ['jewels', 'Wins'], ['stats', 'Stats'], ['practice', 'Practice'], ['data', 'Data']];
 const ROUTES = {
   today: ['today', todayView], sessions: ['today', sessionsView],
   subjects: ['subjects', subjectsView], subject: ['subjects', subjectView], book: ['subjects', bookView],
@@ -1929,6 +2154,7 @@ function render() {
 }
 
 /** Every second: move the clock, and redraw when the day changes. */
+const typing = () => ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
 let litTicks = -1;
 function tick() {
   if (shownDay && shownDay !== today()) { render(); return; }
@@ -1944,6 +2170,8 @@ function tick() {
   }
   if (!output || !state.meta.timer) return;
   output.textContent = clockText(elapsedMs());
+  const five = document.getElementById('five');
+  if (five && five.textContent !== fiveText()) five.textContent = fiveText();
   const lit = Math.floor(elapsedMs() / 60000) % 60;
   if (lit !== litTicks) {
     litTicks = lit;
@@ -1988,13 +2216,12 @@ async function start() {
     return;
   }
   render();
-  offerCard();
   window.addEventListener('hashchange', () => {
     document.querySelectorAll('dialog[open]').forEach((d) => d.close());
     render();
   });
   window.addEventListener('resize', () => { if (['#/stats', '#/practice'].includes(location.hash) && !document.querySelector('dialog[open]')) onWidthChange(); });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); offerCard(); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); if ((!location.hash || location.hash === '#/today') && !document.querySelector('dialog[open]') && !typing()) render(); } });
   setInterval(tick, 1000);
   registerWorker();
   try {

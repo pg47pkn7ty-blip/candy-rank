@@ -118,7 +118,7 @@ export function gemToken(kind) {
     path('M82 26v48L66 90H34l6-16h20l6-6V32Z', b, { opacity: 0.6 }), path('M40 26h20l6 6v36l-6 6H40l-6-6V32Z', c), path('M66 32v36l-6 6H40l-6-6Z', a, { opacity: 0.6 }), shine(43, 37, 6, 3, -45)];
 }
 
-/** The birthday gift: a diamond snowflake on a chain. Not tied to any subject. */
+/** A gift piece: a diamond snowflake on a chain. Not tied to any subject. */
 export function snowflake() {
   const g = GEMS.diamond;
   const arms = [0, 60, 120, 180, 240, 300].flatMap((deg) => {

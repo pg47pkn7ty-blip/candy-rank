@@ -23,60 +23,6 @@ export const START_VIDEOS = {
 export const START_DATE = '2026-12-23';
 export const START_MODULES = { done: 0, total: 144 };
 
-/** A kind line about you. One per day. */
-export const AFFIRMATIONS = [
-  'I am allowed to learn slowly and still arrive.',
-  'I finished MBBS. I can do hard things.',
-  'One honest hour today is enough to be proud of.',
-  'My worth is not my rank.',
-  'I do not need a perfect day. I need a started one.',
-  'I can be nervous and prepared at the same time.',
-  'I am building a memory, one small sweet at a time.',
-  'I learn from wrong answers without calling myself wrong.',
-  'Rest is part of my plan, not a break from it.',
-  'I am not behind. I am here, and I am working.',
-  'My pace is mine. I keep it.',
-  'I trust the work I have already done.',
-  'I can begin again at any hour of the day.',
-  'I am kind to myself when I forget. Then I revise.',
-  'I do not have to feel ready to begin.',
-  'Small steps count. I am taking one now.',
-  'I am more than one exam, and I can still give it my best.',
-  'My effort today is a gift to the doctor I am becoming.',
-  'I can put the phone down and pick myself up.',
-  'I am calm. I am curious. I am coming back to the page.',
-  'I have learned difficult things before. This is one more.',
-  'I choose progress over panic.',
-  'I can ask for help. Strong people do.',
-  'My mind works better when I sleep, so I let it sleep.',
-  'I compare myself only with who I was last week.',
-  'I am patient with the topics that take me longer.',
-  'I deserve breaks, water and proper food.',
-  'I can hold a big dream and a small to-do list together.',
-  'A bad mock is information. It is not a verdict on me.',
-  'I show up, even on ordinary days.',
-  'I am proud of the study no one sees.',
-  'I let go of yesterday. Today has its own hours.',
-  'I can do one more question. Then I can stop.',
-  'I am steady, even when the syllabus feels loud.',
-  'My patients will one day thank this version of me.',
-  'I speak to myself the way I speak to a friend.',
-  'I do not need to know everything to do well.',
-  'I am someone who comes back.',
-  'My focus grows each time I return to it.',
-  'I can be tired today and strong tomorrow.',
-  'I celebrate finishing, not only winning.',
-  'I am allowed to be proud before the result.',
-  'I make room for joy while I prepare.',
-  'I am doing this for a life I chose.',
-  'One subject at a time, I am waking them all up.',
-  'I breathe out. I read the next line.',
-  'I can miss a day and lose nothing that matters.',
-  'I am learning to trust my first clear thought.',
-  'I carry good people with me into this exam.',
-  'I am enough today, and I am still growing.',
-];
-
 /** A study nudge for INI-CET. One per day. */
 export const STUDY_LINES = [
   'Do 20 MCQs before you open the notes. They show you what to read.',
@@ -157,7 +103,7 @@ export const VIDEO_LINES = [
   'Keep a tiny list of drugs and doses from today’s videos.',
   'End with an easy video. Leave the desk happy.',
   'Morning brain gets the hard subject. Evening brain gets the friendly one.',
-  'One subject almost done? Give it today and wake that crown.',
+  'One subject almost done? Give it today and win that crown.',
   'Your future self will revise from today’s notes. Be kind to her.',
 ];
 
@@ -167,12 +113,9 @@ export const LEVEL_NAMES = ['Sugar Grain', 'Cocoa Bean', 'Toffee Starter', 'Truf
 
 /** Said by the sweets when tapped. */
 export const CHEERS = [
-  'You showed up. That is the hardest part!', 'I believe in you, extra sugar on top.', 'One more video? I will watch with you.',
-  'You are doing so well!', 'Tiny steps, big rank energy.', 'Drink some water, superstar.', 'Look at you, studying and everything!',
-  'I saw that focus. Impressive!', 'Go on, make me proud. I already am.', 'Breathe in. Shoulders down. Play.',
-  'You and me, one video at a time.', 'Doctor sahab, the next video is ready!', 'Your notes look delicious today.', 'Chai later. Glory first. Or both!',
-  'Shine on, gorgeous. That includes your brain.', 'Diamonds are made under pressure. Breaks help too.', 'You are the gem of this whole exam.',
-  'Jhumkas on, notes open, let us go!', 'Prettiest doctor-to-be in the library.', 'Another video, another sparkle.', 'Pearls of wisdom, one video at a time.',
+  'You showed up. That part is done.', 'One more video? I will watch with you.', 'Drink some water, then press play.', 'Shoulders down. Breathe out. Play.', 'You and me, one video at a time.', 'Chai later. Video first. Or both!',
+  'Jhumkas on, notes open, let us go!', 'Pearls of wisdom, one video at a time.', 'I was asleep until you studied me. Thank you.', 'Tap me less. Watch more. Said with love.', 'Tiny steps still move the bar.',
+  'Your notes look delicious today.', 'Doctor sahab, the next video is ready!', 'A diamond is just carbon that kept its appointment.', 'Do it nervous. It still counts.', 'Not perfect. Pressed play. Perfect.',
 ];
 
 export const TEA_LINES = ['Chai break! Sip slowly.', 'Adrak chai fixes many things.', 'Cutting chai, full energy.'];
@@ -190,8 +133,8 @@ export const COUNTDOWN_LINES = {
   0: 'Today is the day. Read slowly, breathe, and trust your work. All the best!',
 };
 
-/** Same message all day, new one at midnight. dayNumber counts days since 1970. */
-export function dailyMessage(dayNumber, daysLeft = null, videosFirst = false) {
-  const at = (list) => list[((dayNumber % list.length) + list.length) % list.length];
-  return { affirmation: at(AFFIRMATIONS), study: COUNTDOWN_LINES[daysLeft] || at(videosFirst ? VIDEO_LINES : STUDY_LINES) };
+/** Same line all day, new one at midnight. dayNumber counts days since 1970. */
+export function studyLine(dayNumber, daysLeft = null, videosFirst = false) {
+  const list = videosFirst ? VIDEO_LINES : STUDY_LINES;
+  return COUNTDOWN_LINES[daysLeft] || list[((dayNumber % list.length) + list.length) % list.length];
 }
