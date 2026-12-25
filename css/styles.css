@@ -508,3 +508,67 @@ dialog h2 { font-size: 1.5rem; }
 @media (prefers-reduced-motion: no-preference) { .cell.pop svg { animation: pop 0.25s ease-in both; } .cell.no svg { animation: wiggle 0.35s; } }
 @keyframes pop { 40% { transform: scale(1.25); opacity: 1; } to { transform: scale(0); opacity: 0; } }
 @media (max-width: 340px) { .board { padding: 2px; gap: 1px; margin-inline: -8px; } }
+
+/* ---------- Winter, Christmas and the birthday ---------- */
+
+:root[data-season] {
+  --linen: #dcecf8; --surface: #ffffff; --sunk: #d3e4f2; --ink: #10294a; --muted: #46607c; --line: #b4d0e6;
+  --accent: #bf1238; --on-accent: #ffffff; --drape: #0d5442; --on-drape-muted: #c9efe0; --drape-line: #5aa690; --drape-tick: #2f7d67;
+  --exam: #1f4b99; --on-exam: #ffffff; --daily: #ffe08a; --on-daily: #3f2400; --steam: #9db8d1;
+}
+:root[data-season="winter"] { --drape: #2a4a94; --on-drape-muted: #d5e2ff; --drape-line: #7d9ae0; --drape-tick: #5574c4; }
+@media (prefers-color-scheme: dark) {
+  :root[data-season] {
+    --linen: #0d1a33; --surface: #172a4c; --sunk: #243c66; --ink: #f1f7ff; --muted: #b3c8e2; --line: #34507c;
+    --accent: #ff95a6; --on-accent: #430414; --drape: #0c4537; --exam: #9fc4ff; --on-exam: #0a2350; --glass: #1d3459; --glass-edge: #587aa8; --steam: #8aa5c8;
+  }
+  :root[data-season="winter"] { --drape: #233f82; }
+}
+
+body { isolation: isolate; }
+#snow { position: fixed; z-index: -1; inset: 0; overflow: hidden; pointer-events: none; }
+#snow i { position: absolute; top: -16px; border-radius: 50%; background: #fff; opacity: 0.9; }
+@media (prefers-color-scheme: dark) { #snow i { opacity: 0.22; } }
+@media (prefers-reduced-motion: reduce) { #snow { display: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  #snow i { animation: snow 12s linear infinite; }
+  .bulb { animation: twinkle 2.4s ease-in-out infinite; }
+  .bulb.u1 { animation-delay: -0.8s; }
+  .bulb.u2 { animation-delay: -1.6s; }
+  .birthday .won { animation: arrive 0.7s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
+}
+@keyframes snow { 50% { margin-left: 22px; } to { transform: translateY(calc(100vh + 32px)); } }
+@keyframes twinkle { 50% { opacity: 0.45; } }
+@keyframes arrive { from { transform: scale(0.2) rotate(-60deg); } }
+
+.scene { position: relative; margin-bottom: 14px; padding-bottom: 0; border-radius: 28px; overflow: hidden; background: #1b3d73; color: #fff; }
+.scene svg { display: block; width: 100%; height: auto; }
+.scene .head { align-items: flex-start; margin: 0; padding: 12px 18px 0; }
+.scene .lights + .head { padding-top: 4px; }
+.scene .muted { color: #cfe2f7; }
+.scene > p { padding: 2px 18px 0; font-weight: 700; color: #ffe08a; }
+.scene .btn { display: flex; width: calc(100% - 28px); margin: 0 14px 14px; background: #bf1238; color: #fff; box-shadow: inset 0 -5px 0 rgb(0 0 0 / 0.2); }
+.scene:has(.btn) { background: linear-gradient(to top, #fff 74px, #1b3d73 74px); }
+
+/* Snow resting on the big cards. */
+[data-season] .clock, [data-season] .treat {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 20'%3E%3Cpath d='M0 0h160v9q-10 10-22 2-9 13-24 1-12 9-23-1-10 11-24 0-11 12-24 1-10 9-22-1Q9 17 0 9Z' fill='%23fff'/%3E%3C/svg%3E");
+  background-repeat: repeat-x; background-size: 160px 20px;
+}
+[data-season] .clock { padding-top: 32px; }
+[data-season] .treat { padding-top: 24px; }
+
+.snow-switch { max-width: 240px; margin-top: 10px; }
+.present { display: flex; align-items: center; gap: 14px; margin-top: 12px; text-align: left; }
+.velvet.present > svg { flex: none; width: 92px; }
+
+dialog.birthday { width: calc(100% - 28px); max-width: 420px; margin: auto; padding: 0 20px 14px; border-radius: 28px; background: #1b3d73; color: #fff; text-align: center; overflow: hidden auto; }
+.birthday .lights { display: block; width: calc(100% + 40px); margin: 0 -20px; }
+.birthday h2 { padding: 10px 0 4px; font-size: 1.875rem; font-weight: 800; line-height: 1.1; }
+.birthday .card-art { height: 230px; margin: 4px 0; }
+.birthday .card-art svg { display: block; width: 100%; height: 100%; }
+.birthday p { min-height: 5.6em; font-size: 1.0625rem; text-wrap: balance; }
+.birthday .btn.primary { width: 100%; min-height: 54px; background: #ffd84d; color: #3f2400; font-size: 1.125rem; }
+.birthday .link { justify-content: center; width: 100%; color: #cfe2f7; }
+.birthday .sprinkles { top: 32%; }
+[data-season] .card .sweet, [data-season] .stage .sweet, [data-season] .daily .sweet { overflow: visible; }

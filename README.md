@@ -10,6 +10,7 @@ Candy Rank is an independent study tool. It is not connected to AIIMS or to any 
 - **Subjects:** the 19 MBBS subjects as sleeping sweets, in no fixed order. The first video wakes a sweet, halfway earns a bow, all videos earn a crown. Each revision (1, 2, 3) fills a heart.
 - **Jewels:** each finished subject wins a piece of jewellery, and every 5 videos string a pearl.
 - **Sweet Swap:** an original match-three game. One free round, then one per video or 25 study minutes, up to 3 a day.
+- **Seasons:** winter colours and snow from December to February, Christmas lights from 15 December to 6 January, and a birthday card with a gift on 25 December. Words, dates and drawings are in `js/season.js`.
 - **Stats:** hours, videos, charts, streaks, averages.
 - **Practice:** for later. MCQ log with accuracy and net score, and mock test scores.
 - **Data:** export, import and a 30-day backup reminder.

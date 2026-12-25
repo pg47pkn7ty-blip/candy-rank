@@ -118,6 +118,17 @@ export function gemToken(kind) {
     path('M82 26v48L66 90H34l6-16h20l6-6V32Z', b, { opacity: 0.6 }), path('M40 26h20l6 6v36l-6 6H40l-6-6V32Z', c), path('M66 32v36l-6 6H40l-6-6Z', a, { opacity: 0.6 }), shine(43, 37, 6, 3, -45)];
 }
 
+/** The birthday gift: a diamond snowflake on a chain. Not tied to any subject. */
+export function snowflake() {
+  const g = GEMS.diamond;
+  const arms = [0, 60, 120, 180, 240, 300].flatMap((deg) => {
+    const transform = `rotate(${deg} 50 58)`;
+    return [path('M50 58V25M50 36l-9-7M50 36l9-7M50 45l-8-6M50 45l8-6', 'none', { ...round(DEEP, 5.5), transform }), path('M50 58V25M50 36l-9-7M50 36l9-7M50 45l-8-6M50 45l8-6', 'none', { ...round('#e9f8ff', 3), transform }),
+      circle(50, 24, 4.4, DEEP, { transform }), circle(50, 24, 3.4, g[0], { transform }), circle(49, 23, 1.2, '#fff', { transform })];
+  });
+  return [...wire('M14 1Q24 13 50 17 76 13 86 1', 1.8), ...arms, circle(50, 58, 13, DEEP), circle(50, 58, 11.8, GOLD), ...brilliant(50, 58, 10, g)];
+}
+
 /** A drooping strand (viewBox 0 0 300 110) of `total` beads, the first `filled` of them pearls. */
 export function pearlStrand(filled, total) {
   const count = Math.max(1, Math.min(60, Math.floor(total) || 1));

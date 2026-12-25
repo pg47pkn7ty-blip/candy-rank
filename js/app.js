@@ -4,13 +4,16 @@ import * as store from './store.js';
 import * as stats from './stats.js';
 import { CHEERS, COFFEE_LINES, LEVEL_NAMES, TEA_LINES, dailyMessage } from './content.js';
 import { JAR_SIZE, cup, jar, sweet } from './sweets.js';
-import { PIECES, gemToken, jewel, pearlStrand } from './jewels.js';
+import { PIECES, gemToken, jewel, pearlStrand, snowflake } from './jewels.js';
+import { CANDLES, DAY_LINES, SEASON_CHEERS, cake, cardDue, giftBox, greeting, lights, scene, seasonOf } from './season.js';
 import * as game from './game.js';
 
 const { state } = store;
 const fmt = stats.formatMinutes;
 const LONG_TIMER_MINUTES = 12 * 60;
 const today = () => stats.toDateKey(new Date());
+const season = () => seasonOf(today());
+const cheers = () => [...CHEERS, ...(SEASON_CHEERS[season()] || [])];
 
 /* ================= DOM helpers ================= */
 
@@ -61,7 +64,7 @@ const sweetOf = (subject, props = {}) => {
   const stage = stats.subjectStage(subject);
   const awake = done > 0 || stage > 0;
   const wears = stage > 0 ? 'crown' : subject.videosTotal && done * 2 >= subject.videosTotal ? 'bow' : '';
-  return drawing(sweet(Math.max(0, state.subjects.findIndex((x) => x.id === subject.id)), awake, wears), '0 -10 100 110',
+  return drawing(sweet(Math.max(0, state.subjects.findIndex((x) => x.id === subject.id)), awake, wears, season() === 'birthday' ? 'christmas' : season()), '0 -10 100 110',
     { ...props, class: `sweet ${awake ? 'awake' : 'asleep'}` });
 };
 
@@ -491,7 +494,7 @@ function stopTimer() {
   }
   change(
     () => store.saveTimer(pick, parts),
-    parts.length > 1 ? `Saved ${fmt(minutes)} over ${parts.length} days` : `Saved ${fmt(minutes)}. ${any(CHEERS)}`,
+    parts.length > 1 ? `Saved ${fmt(minutes)} over ${parts.length} days` : `Saved ${fmt(minutes)}. ${any(cheers())}`,
     ({ record }) => (parts.length > 1 ? [] : [['Edit', () => openSessionForm(store.findSession(record.id))]]),
   );
 }
@@ -549,11 +552,18 @@ function todayView() {
   const range = { from: day, to: day };
   const left = stats.daysLeft(state.meta.examDate, day);
   const message = dailyMessage(stats.daysBetween('1970-01-01', day), left, !state.mcqs.length);
-  const head = h('header', { class: 'head' },
-    h('div', null, h('h1', null, 'Today'), h('p', { class: 'muted' }, dateLabel(day))),
+  const winter = season();
+  const words = DAY_LINES[day.slice(5)] || message;
+  const headText = h('header', { class: 'head' },
+    h('div', null, h('h1', null, winter ? greeting(day) : 'Today'), h('p', { class: 'muted' }, dateLabel(day))),
     h('div', { class: 'total' },
       h('strong', { id: 'today-total' }, fmt(stats.totalMinutes(state.sessions, range))),
       h('span', { class: 'small muted' }, 'studied today')));
+  const head = winter ? h('div', { class: 'scene' },
+    winter === 'winter' ? null : drawing(lights(), '0 0 360 26', { class: 'lights' }), headText,
+    winter === 'birthday' ? h('p', null, 'And a very Merry Christmas') : null,
+    drawing(scene(winter), '0 0 360 118'),
+    winter === 'birthday' ? h('button', { type: 'button', class: 'btn', 'data-key': 'card', onClick: openCard }, state.meta.giftOn ? 'Open the card again' : 'Open your birthday card') : null) : headText;
   const countdown = h('button', { type: 'button', class: 'countdown', 'data-key': 'exam', onClick: editExamDate },
     left === null ? h('b', null, 'Set your INI-CET date')
       : left > 0 ? [h('b', null, plural(left, 'day')), h('span', null, `to INI-CET, ${dateLabel(state.meta.examDate, { weekday: false, year: true })}`)]
@@ -561,8 +571,8 @@ function todayView() {
           : h('b', null, 'Exam done. Tap to set your next date'));
   const daily = h('section', { class: 'daily', 'aria-label': "Today's message" },
     h('button', { type: 'button', class: 'mascot', 'aria-label': 'Get a cheer', onClick: (e) => cheer(e.currentTarget) },
-      drawing(sweet(stats.daysBetween('1970-01-01', day), true), '0 0 100 100', { class: 'sweet awake' })),
-    h('div', null, h('p', { class: 'affirmation' }, message.affirmation), h('p', { class: 'nudge' }, message.study)));
+      drawing(sweet(stats.daysBetween('1970-01-01', day), true, '', winter), '0 -10 100 110', { class: 'sweet awake' })),
+    h('div', null, h('p', { class: 'affirmation' }, words.affirmation), h('p', { class: 'nudge' }, words.study)));
 
   const running = Boolean(state.meta.timer);
   if (!state.subjects.length && !running) {
@@ -616,11 +626,74 @@ function todayView() {
   ];
 }
 
+/* ================= Birthday card ================= */
+
+/** Candles, then the gift, then the pendant. The gift stays in the Jewellery box. */
+function openCard() {
+  let lit = CANDLES;
+  let step = 0; // 0 candles, 1 gift box, 2 pendant
+  const day = today();
+  const late = day.slice(5) !== '12-25';
+  const art = h('div', { class: 'card-art', 'aria-hidden': 'true' });
+  const words = h('p', { role: 'status' });
+  const button = h('button', { type: 'button', class: 'btn primary', 'data-key': 'card-next' });
+  const title = h('h2', { id: 'card-title' }, late ? 'Happy belated Birthday!' : 'Happy Birthday, gorgeous!');
+  const dialog = h('dialog', { class: 'birthday', 'aria-labelledby': 'card-title' }, drawing(lights(), '0 0 360 26', { class: 'lights' }), title, art, words, button,
+    h('button', { type: 'button', class: 'link', onClick: () => dialog.close() }, 'Close'));
+  const show = () => {
+    art.replaceChildren(step === 2 ? drawing(snowflake(), '0 0 100 100', { class: 'won' }) : drawing(step ? giftBox() : cake(lit), '0 0 220 190'));
+    if (step === 0) {
+      words.textContent = lit === CANDLES ? 'Christmas gave the world a star, and then it gave us you. Now close your eyes and make a wish.' : lit ? `${plural(lit, 'candle')} to go. Keep wishing!` : 'Wish sent, first class, by reindeer.';
+      button.textContent = lit ? 'Blow a candle' : 'What is in the box?';
+    } else if (step === 1) {
+      words.textContent = 'Something small and sparkly, just for you. No videos needed.';
+      button.textContent = 'Open your gift';
+    } else {
+      title.textContent = 'A snowflake pendant';
+      words.textContent = 'No two snowflakes are alike, and there is only one of you. It is in your Jewellery box, to keep.';
+      button.textContent = 'I love it';
+    }
+  };
+  button.addEventListener('click', async () => {
+    if (step === 0 && lit) {
+      lit -= 1;
+      if (!lit) sprinkle(60);
+    } else if (step < 2) {
+      step += 1;
+      if (step === 2) {
+        sprinkle(60);
+        if (!state.meta.giftOn) await remember('giftOn', day);
+      }
+    } else {
+      dialog.close();
+      return;
+    }
+    show();
+  });
+  dialog.addEventListener('close', () => {
+    dialog.remove();
+    document.body.classList.remove('locked');
+    render();
+  });
+  show();
+  document.body.append(dialog);
+  document.body.classList.add('locked');
+  dialog.showModal();
+}
+
+/** Opens by itself once a year, never over a running timer or another dialog. */
+function offerCard() {
+  const day = today();
+  if (!cardDue(day, state.meta.cardYear) || state.meta.timer || document.querySelector('dialog[open]')) return;
+  remember('cardYear', Number(day.slice(0, 4)));
+  openCard();
+}
+
 const otherDays = () => [...state.videos, ...state.mcqs, ...state.mocks].map((x) => x.date);
 
 /** The sweet wiggles and says something kind. */
 function cheer(button) {
-  toast(any(CHEERS));
+  toast(any(cheers()));
   button.classList.remove('wiggle');
   void button.offsetWidth; // restart the animation
   button.classList.add('wiggle');
@@ -635,7 +708,7 @@ async function addVideo(subjectId, step) {
     const now = store.findSubject(subjectId);
     if (step < 0) return 'One video taken back';
     if (now.firstRead && !before.firstRead) return `${now.name} finished! You won: ${pieceOf(now).name}.`;
-    return wasAsleep ? `${now.name} woke up! ${any(CHEERS)}` : any(CHEERS);
+    return wasAsleep ? `${now.name} woke up! ${any(cheers())}` : any(cheers());
   });
   const now = store.findSubject(subjectId);
   if (ok && step > 0) sprinkle(now.firstRead && !before.firstRead ? 60 : 16);
@@ -694,6 +767,8 @@ function jewelsView() {
       drawing(pearlStrand(strand.filled, strand.total), '0 0 300 110', {}, `${strand.filled} of ${strand.total} pearls`),
       h('p', null, h('b', null, `${strand.filled} of ${strand.total} pearls strung`)),
       h('p', { class: 'small' }, strand.filled < strand.total ? `Every 5 videos add a pearl. ${plural(Math.min(plan.left, 5 - (plan.done % 5)), 'video')} to the next one.` : 'The necklace is complete!')) : null,
+    state.meta.giftOn ? h('section', { class: 'velvet present' }, drawing(snowflake(), '0 0 100 100'),
+      h('div', null, h('b', null, 'Snowflake pendant'), h('p', { class: 'small' }, `Your birthday gift, ${dateLabel(state.meta.giftOn, { weekday: false, year: true })}`))) : null,
     state.subjects.length ? h('ul', { class: 'cards box' }, order.map((subject) => {
       const left = subject.videosTotal ? Math.max(0, subject.videosTotal - doneOf(subject)) : null;
       return h('li', { class: `card c${jewelIndex(subject) % 6}${subject.firstRead ? '' : ' locked'}` },
@@ -707,7 +782,7 @@ function jewelsView() {
 /* ================= Sweet Swap: a small candy game ================= */
 
 const TOKENS = [() => gemToken(0), () => sweet(0, true), () => gemToken(1), () => sweet(42, true), () => gemToken(2), () => sweet(4, true)];
-const TOKEN_NAMES = ['diamond', 'laddoo', 'ruby', 'toffee', 'emerald', 'cupcake'];
+const TOKEN_NAMES = ['diamond', 'truffle', 'ruby', 'toffee', 'emerald', 'cupcake'];
 const pause = (ms) => new Promise((done) => { setTimeout(done, ms); });
 let round = null; // { board, moves, score, selected, popping, busy, over }
 
@@ -1110,7 +1185,7 @@ function subjectView(id) {
   const setStage = async (next) => {
     const up = next > stage;
     const ok = await change(() => store.setStage(id, next, today()),
-      !up ? `Back to: ${STAGE_NAMES[next].toLowerCase()}` : stage === 0 ? `${subject.name} finished! You won: ${pieceOf(subject).name}.` : `${STAGE_NAMES[next]} done. ${any(CHEERS)}`);
+      !up ? `Back to: ${STAGE_NAMES[next].toLowerCase()}` : stage === 0 ? `${subject.name} finished! You won: ${pieceOf(subject).name}.` : `${STAGE_NAMES[next]} done. ${any(cheers())}`);
     if (ok && up) sprinkle(60);
   };
   return [
@@ -1448,7 +1523,7 @@ let mcqLimit = 10;
 function modulesSection() {
   const { done, total } = state.meta.modules || { done: 0, total: 0 };
   if (!total) return null;
-  const step = (by) => change(() => store.setMeta('modules', { total, done: Math.min(total, Math.max(0, done + by)) }), by > 0 ? any(CHEERS) : 'One module taken back');
+  const step = (by) => change(() => store.setMeta('modules', { total, done: Math.min(total, Math.max(0, done + by)) }), by > 0 ? any(cheers()) : 'One module taken back');
   return h('section', { class: 'section' }, h('h2', null, 'MCQ Discussions'),
     h('p', null, `${done} of ${total} modules done`), progressBar((done / total) * 100, 'MCQ Discussion modules'),
     h('div', { class: 'btn-row count' },
@@ -1511,7 +1586,7 @@ function sprinkle(count = 28) {
     bit.style.setProperty('--r', `${i * 53}deg`);
     box.append(bit);
   }
-  document.body.append(box);
+  (document.querySelector('dialog[open]') || document.body).append(box);
   setTimeout(() => box.remove(), 1000);
 }
 
@@ -1782,6 +1857,10 @@ function dataView() {
         render();
       } }, 'Install app')) : null,
     installNotice() ? h('div', { class: 'section' }, installNotice()) : null,
+    season() ? h('section', { class: 'section' }, h('h2', null, 'Falling snow'),
+      h('p', { class: 'muted' }, 'It rests while the timer runs. The winter look ends by itself on 1 March.'),
+      h('div', { class: 'segmented snow-switch', role: 'group', 'aria-label': 'Falling snow' }, [['On', false], ['Off', true]].map(([text, off]) => h('button', {
+        type: 'button', 'aria-pressed': String(Boolean(state.meta.snowOff) === off), 'data-key': `snow-${text}`, onClick: async () => { await remember('snowOff', off); render(); } }, text)))) : null,
     h('section', { class: 'section' }, h('h2', null, 'Storage'),
       h('p', { class: 'muted' }, storageProtected === null ? 'This browser does not report storage protection.'
         : storageProtected ? 'Protected. The browser will not clear this data by itself when space runs low.'
@@ -1798,6 +1877,31 @@ const ROUTES = {
   jewels: ['jewels', jewelsView], play: ['today', playView], practice: ['practice', practiceView], stats: ['stats', statsView], data: ['data', dataView],
 };
 
+const THEME_COLORS = ['#fff0f7', '#1e0f2b'];
+const WINTER_COLORS = ['#dcecf8', '#0d1a33'];
+
+/** Winter colours and snow. The snow falls behind the cards and stops while the timer runs. */
+function dress() {
+  const winter = season();
+  if (winter) document.documentElement.dataset.season = winter;
+  else delete document.documentElement.dataset.season;
+  document.querySelectorAll('meta[name="theme-color"]').forEach((tag, i) => { tag.content = (winter ? WINTER_COLORS : THEME_COLORS)[i]; });
+  const wanted = winter && !state.meta.snowOff && (!state.meta.timer || isPaused());
+  const snow = document.getElementById('snow');
+  if (!wanted) { snow?.remove(); return; }
+  if (snow) return;
+  document.body.prepend(h('div', { id: 'snow', 'aria-hidden': 'true' }, Array.from({ length: 26 }, (_, i) => {
+    const flake = h('i');
+    const size = 5 + (i * 7) % 9;
+    flake.style.left = `${(i * 37 + 5) % 100}%`;
+    flake.style.width = `${size}px`;
+    flake.style.height = `${size}px`;
+    flake.style.animationDuration = `${9 + (i * 5) % 11}s`;
+    flake.style.animationDelay = `${-((i * 13) % 20)}s`;
+    return flake;
+  })));
+}
+
 let shownRoute = null;
 let shownDay = null;
 
@@ -1807,6 +1911,7 @@ function render() {
   const main = document.getElementById('view');
   const focusKey = main.contains(document.activeElement) ? document.activeElement.dataset.key : null;
   shownDay = today();
+  dress();
   main.replaceChildren(...[screen(id)].flat(Infinity).filter(Boolean));
 
   document.getElementById('tabs').replaceChildren(...TABS.map(([key, label]) =>
@@ -1883,12 +1988,13 @@ async function start() {
     return;
   }
   render();
+  offerCard();
   window.addEventListener('hashchange', () => {
     document.querySelectorAll('dialog[open]').forEach((d) => d.close());
     render();
   });
   window.addEventListener('resize', () => { if (['#/stats', '#/practice'].includes(location.hash) && !document.querySelector('dialog[open]')) onWidthChange(); });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); offerCard(); } });
   setInterval(tick, 1000);
   registerWorker();
   try {

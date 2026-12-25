@@ -748,6 +748,7 @@ export function buildBackup(source = state, now = new Date()) {
     examDate: source.meta?.examDate || null,
     modules: source.meta?.modules || null,
     game: source.meta?.game || null,
+    giftOn: source.meta?.giftOn || null,
     data: Object.fromEntries(DATA_STORES.map((name) => [name, source[name]])),
   };
 }
@@ -893,13 +894,14 @@ export function parseBackup(text, now = new Date()) {
     examDate: isDateKey(file.examDate) ? file.examDate : null,
     modules: counts(file.modules, ['done', 'total']),
     game: counts(file.game, ['played', 'best', 'playedToday'], isDateKey(file.game?.day) ? { day: file.game.day } : { day: '' }),
+    giftOn: isDateKey(file.giftOn) ? file.giftOn : null,
     exportedAt: Number.isNaN(exported) || exported > now.getTime()
       ? null : new Date(exported).toISOString(),
   };
 }
 
 /** Replace everything on the device with a parsed backup, in one transaction. */
-export function restoreBackup({ data, exportedAt, examDate, modules, game }) {
+export function restoreBackup({ data, exportedAt, examDate, modules, game, giftOn }) {
   const ops = [];
   for (const name of DATA_STORES) {
     for (const id of maps[name].keys()) ops.push(del(name, id));
@@ -908,6 +910,7 @@ export function restoreBackup({ data, exportedAt, examDate, modules, game }) {
   ops.push(examDate ? put('meta', { id: 'examDate', value: examDate }) : del('meta', 'examDate'));
   if (modules) ops.push(put('meta', { id: 'modules', value: modules }));
   if (game) ops.push(put('meta', { id: 'game', value: game }));
+  if (giftOn) ops.push(put('meta', { id: 'giftOn', value: giftOn }));
   if (exportedAt) ops.push(put('meta', { id: 'lastExportAt', value: exportedAt }));
   return commit(ops);
 }

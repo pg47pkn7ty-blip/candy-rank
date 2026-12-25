@@ -162,8 +162,8 @@ export const VIDEO_LINES = [
 ];
 
 /** One name per level. The last name stays for all higher levels. */
-export const LEVEL_NAMES = ['Sugar Grain', 'Mishri Cube', 'Toffee Starter', 'Laddoo Learner', 'Barfi Brain', 'Jalebi Genius', 'Macaron Master',
-  'Cupcake Captain', 'Kulfi Commander', 'Rasgulla Ranker', 'Gulab Jamun Guru', 'Motichoor Maestro', 'Mithai Magician', 'Dessert Doctor', 'Candy Consultant', 'Sweet Topper'];
+export const LEVEL_NAMES = ['Sugar Grain', 'Cocoa Bean', 'Toffee Starter', 'Truffle Learner', 'Brownie Brain', 'Eclair Genius', 'Macaron Master',
+  'Cupcake Captain', 'Croissant Commander', 'Praline Ranker', 'Cheesecake Guru', 'Mille-feuille Maestro', 'Ganache Magician', 'Dessert Doctor', 'Candy Consultant', 'Sweet Topper'];
 
 /** Said by the sweets when tapped. */
 export const CHEERS = [
